@@ -641,6 +641,64 @@
 
     <main>
 
+    <!-- === NYT / NEW: sider tilføjet de sidste 14 dage (læser nyt.json, som bygges af tools/build_nyt.py) === -->
+    <style>
+        #nyt-boks[hidden],.nyt-liste li[hidden],#nyt-flere[hidden]{display:none!important}
+        .book-banner.nyt-banner{border-color:rgba(57,255,20,.35);background:linear-gradient(90deg,rgba(57,255,20,.08),rgba(76,201,240,.05));align-items:flex-start}
+        .book-banner.nyt-banner .tag{color:var(--aurora-green);border-color:rgba(57,255,20,.45);margin-top:.15rem}
+        .nyt-body{flex:1 1 320px;min-width:0}
+        .nyt-body strong{color:var(--text-light);font-weight:600}
+        .nyt-liste{list-style:none;margin:.5rem 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.3rem 1.4rem}
+        .nyt-liste li{display:flex;gap:.6rem;align-items:baseline;font-size:.92rem;line-height:1.35}
+        .nyt-liste .dato{color:var(--text-dim);font-size:.78rem;white-space:nowrap;min-width:3.6em}
+        .nyt-liste a{color:var(--aurora-blue);text-decoration:none}
+        .nyt-liste a:hover{color:#fff;text-decoration:underline}
+        #nyt-flere{margin-top:.6rem;font:inherit;font-size:.85rem;cursor:pointer;color:var(--aurora-green);background:none;border:1px solid rgba(57,255,20,.4);border-radius:20px;padding:.3rem .9rem}
+    </style>
+    <div class="book-banner nyt-banner" id="nyt-boks" hidden>
+        <span class="tag">New</span>
+        <div class="nyt-body">
+            <strong>New on the site – the last 14 days</strong>
+            <ul class="nyt-liste" id="nyt-liste"></ul>
+            <button type="button" id="nyt-flere" hidden></button>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var LANG = 'en', VIS = 6, DAGE = 14;
+        var MDR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        fetch('nyt.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+            if (!d || !d.sider) return;
+            var graense = Date.now() - DAGE * 864e5;
+            var sider = d.sider.filter(function (s) {
+                return s.lang === LANG && new Date(s.date + 'T23:59:59').getTime() >= graense;
+            });
+            if (!sider.length) return;
+            var ul = document.getElementById('nyt-liste'), knap = document.getElementById('nyt-flere');
+            sider.forEach(function (s, i) {
+                var dt = new Date(s.date + 'T12:00:00');
+                var li = document.createElement('li');
+                if (i >= VIS) li.hidden = true;
+                var sp = document.createElement('span'); sp.className = 'dato';
+                sp.textContent = LANG === 'da' ? dt.getDate() + '. ' + MDR[dt.getMonth()] : dt.getDate() + ' ' + MDR[dt.getMonth()];
+                var a = document.createElement('a'); a.href = s.href; a.textContent = s.title;
+                li.appendChild(sp); li.appendChild(a); ul.appendChild(li);
+            });
+            if (sider.length > VIS) {
+                var aaben = false;
+                knap.textContent = 'Show all (' + sider.length + ')'; knap.hidden = false;
+                knap.addEventListener('click', function () {
+                    aaben = !aaben;
+                    [].forEach.call(ul.children, function (li, i) { if (i >= VIS) li.hidden = !aaben; });
+                    knap.textContent = aaben ? 'Show fewer' : 'Show all (' + sider.length + ')';
+                });
+            }
+            document.getElementById('nyt-boks').hidden = false;
+        }).catch(function () {});
+    })();
+    </script>
+
+
     <div class="book-banner">
         <span class="tag">New book</span>
         <p>
