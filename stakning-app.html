@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stakke-app · Michael H. Grant</title>
+<meta name="description" content="Stak dine egne astrofotos i browseren: Månen, planeter og galakser. Automatisk justering, frasortering af uskarpe billeder, lokal justering og skærpning. Billederne forlader aldrig din computer.">
+<link rel="manifest" href="stakning-app.webmanifest">
+<meta name="theme-color" content="#08080f">
+<link rel="icon" href="app/stakning-192.png">
+<link rel="apple-touch-icon" href="app/stakning-192.png">
+<style>
+:root{--bg:#08080f;--card:#14142a;--line:#2a2a48;--gold:#c9a44a;--gold-soft:#d4b876;--text:#e8e6f0;--dim:#a0a0b8;--ok:#7fd18b;--bad:#e07a7a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#141430 0%,var(--bg) 60%);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+a{color:var(--gold-soft)}
+header{max-width:1100px;margin:0 auto;padding:1.4rem 1.2rem .4rem;display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:baseline;justify-content:space-between}
+header h1{margin:0;font:600 1.9rem/1.2 Georgia,"Times New Roman",serif}
+header h1 em{color:var(--gold-soft);font-style:italic}
+.top a,.top button{font-size:.88rem}
+.top{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+main{max-width:1100px;margin:0 auto;padding:0 1.2rem 3rem}
+.lead{color:var(--dim);max-width:820px;margin:.3rem 0 1.2rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.1rem 1.2rem;margin:0 0 1rem}
+.card h2{margin:0 0 .7rem;font:600 1.15rem/1.3 Georgia,serif;color:var(--gold-soft)}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:1.6rem;text-align:center;color:var(--dim);cursor:pointer;transition:.2s}
+#drop.over{border-color:var(--gold);background:rgba(201,164,74,.06);color:var(--text)}
+#drop strong{color:var(--text)}
+.thumbs{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
+.thumbs figure{margin:0;width:110px;font-size:.72rem;color:var(--dim);text-align:center}
+.thumbs img{width:110px;height:82px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem 1.4rem}
+label{display:block;font-size:.9rem;color:var(--dim)}
+label b{color:var(--text);font-weight:500}
+select,input[type=range]{width:100%;margin-top:.25rem}
+select{background:#0d0d1c;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:.35rem}
+.chk{display:flex;gap:.5rem;align-items:center;margin-top:.3rem}
+button{font:inherit;cursor:pointer;border-radius:22px;border:1px solid rgba(201,164,74,.5);background:transparent;color:var(--gold-soft);padding:.45rem 1.1rem}
+button:hover{background:rgba(201,164,74,.1);color:#fff}
+button.primary{background:var(--gold);color:#14142a;border-color:var(--gold);font-weight:600}
+button.primary:hover{background:#ddb95a}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+progress{width:100%;height:10px;accent-color:var(--gold)}
+input[type=range],input[type=checkbox]{accent-color:var(--gold)}
+#status{font-size:.88rem;color:var(--dim);min-height:1.3em}
+table{width:100%;border-collapse:collapse;font-size:.82rem}
+th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--gold-soft);font-weight:500}
+td.ok{color:var(--ok)} td.no{color:var(--bad)}
+#viewer{position:relative;background:#000;border-radius:8px;overflow:auto;max-height:78vh;border:1px solid var(--line)}
+#viewer canvas{display:block;max-width:100%;height:auto;margin:0 auto;image-rendering:auto}
+#viewer.zoom canvas{max-width:none}
+.tabs button.on{background:var(--gold);color:#14142a}
+.note{font-size:.85rem;color:var(--dim)}
+details summary{cursor:pointer;color:var(--gold-soft)}
+.hidden{display:none!important}
+footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);font-size:.82rem;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-da="Stakke-<em>app</em>" data-en="Stacking <em>app</em>">Stakke-<em>app</em></h1>
+  <div class="top">
+    <button type="button" id="lang">English</button>
+    <button type="button" id="install" class="hidden" data-da="Installér app" data-en="Install app">Installér app</button>
+    <a id="dl" href="stakning-app.html" download="stakning-app.html" data-da="Download som én fil" data-en="Download as one file">Download som én fil</a>
+    <a href="https://mhgfysik.dk/stakkede-astrofotos.html" data-da="Stakkede astrofotos" data-en="Stacked astrophotos">Stakkede astrofotos</a>
+  </div>
+</header>
+<main>
+  <p class="lead" data-da="Læg flere billeder af samme motiv oven i hinanden og få et renere og skarpere billede. Appen finder selv ud af, om det er Månen, en planet eller et stjernefelt, justerer billederne, sorterer de uskarpe fra, retter atmosfærens lokale forvrængning og skærper resultatet. <b>Alt foregår i din browser – billederne sendes ingen steder hen.</b>" data-en="Lay several images of the same subject on top of one another and get a cleaner, sharper picture. The app works out by itself whether it is the Moon, a planet or a star field, aligns the frames, rejects the blurred ones, corrects the atmosphere’s local distortion and sharpens the result. <b>Everything happens in your browser – the images are not sent anywhere.</b>">…</p>
+
+  <section class="card">
+    <h2 data-da="1. Vælg billeder" data-en="1. Choose images">1. Vælg billeder</h2>
+    <div id="drop"><span data-da="<strong>Træk billeder hertil</strong> eller klik for at vælge (PNG eller JPG, 2–30 billeder af samme motiv)" data-en="<strong>Drag images here</strong> or click to choose (PNG or JPG, 2–30 images of the same subject)">…</span></div>
+    <input type="file" id="files" accept="image/png,image/jpeg,image/webp,image/tiff" multiple hidden>
+    <div class="thumbs" id="thumbs"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-da="2. Indstillinger" data-en="2. Settings">2. Indstillinger</h2>
+    <div class="grid">
+      <label><b data-da="Motiv" data-en="Subject">Motiv</b>
+        <select id="mode">
+          <option value="auto" data-da="Automatisk" data-en="Automatic">Automatisk</option>
+          <option value="moon" data-da="Månen eller Solen" data-en="The Moon or the Sun">Månen eller Solen</option>
+          <option value="planet" data-da="Planet" data-en="Planet">Planet</option>
+          <option value="stars" data-da="Stjernefelt, galakse, tåge" data-en="Star field, galaxy, nebula">Stjernefelt, galakse, tåge</option>
+        </select>
+      </label>
+      <label><b data-da="Behold de skarpeste" data-en="Keep the sharpest">Behold de skarpeste</b>: <span id="keepv">auto</span>
+        <input type="range" id="keep" min="0" max="100" step="5" value="0">
+        <span class="note" data-da="0 = automatisk (Månen 60 %, planeter og stjerner alle)" data-en="0 = automatic (Moon 60 %, planets and stars all)">…</span>
+      </label>
+      <div>
+        <label class="chk"><input type="checkbox" id="local" checked> <span data-da="Lokal justering (Månen/Solen)" data-en="Local alignment (Moon/Sun)">Lokal justering</span></label>
+        <label class="chk"><input type="checkbox" id="up" checked> <span data-da="Planeter: forstør 2×" data-en="Planets: upsample 2×">Planeter: forstør 2×</span></label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:1rem">
+      <button type="button" class="primary" id="go" disabled data-da="Stak billederne" data-en="Stack the images">Stak billederne</button>
+      <span class="note" id="count"></span>
+    </div>
+    <div style="margin-top:.8rem"><progress id="prog" max="1" value="0" class="hidden"></progress><div id="status"></div></div>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <h2 data-da="3. Resultat" data-en="3. Result">3. Resultat</h2>
+    <div class="row tabs" style="margin-bottom:.7rem">
+      <button type="button" id="tStack" class="on" data-da="Stak" data-en="Stack">Stak</button>
+      <button type="button" id="tRef" data-da="Bedste enkeltbillede" data-en="Best single frame">Bedste enkeltbillede</button>
+      <button type="button" id="tZoom" data-da="1:1-zoom" data-en="1:1 zoom">1:1-zoom</button>
+      <span class="note" id="dims"></span>
+    </div>
+    <div id="viewer"><canvas id="cv"></canvas></div>
+    <div class="grid" style="margin-top:1rem">
+      <label><b data-da="Skærpning, fine detaljer" data-en="Sharpening, fine detail">Skærpning, fine detaljer</b>: <span id="a1v"></span><input type="range" id="a1" min="0" max="3" step="0.1"></label>
+      <label><b data-da="Radius, fine detaljer (px)" data-en="Radius, fine detail (px)">Radius, fine detaljer (px)</b>: <span id="s1v"></span><input type="range" id="s1" min="0.5" max="3" step="0.1"></label>
+      <label><b data-da="Skærpning, grovere strukturer" data-en="Sharpening, coarser structure">Skærpning, grovere strukturer</b>: <span id="a2v"></span><input type="range" id="a2" min="0" max="2" step="0.1"></label>
+      <label><b data-da="Radius, grovere strukturer (px)" data-en="Radius, coarser structure (px)">Radius, grovere strukturer (px)</b>: <span id="s2v"></span><input type="range" id="s2" min="1" max="8" step="0.5"></label>
+    </div>
+    <div class="row" style="margin-top:1rem">
+      <button type="button" class="primary" id="save" data-da="Download stakken (PNG)" data-en="Download the stack (PNG)">Download stakken (PNG)</button>
+      <button type="button" id="saveCmp" data-da="Download før/efter (PNG)" data-en="Download before/after (PNG)">Download før/efter (PNG)</button>
+    </div>
+    <details style="margin-top:1rem" open>
+      <summary data-da="Billederne" data-en="The frames">Billederne</summary>
+      <table id="ftab"></table>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2 data-da="Sådan virker det" data-en="How it works">Sådan virker det</h2>
+    <div data-da="<p><b>Skarphed.</b> Hvert billede får et skarphedstal (variansen af Laplace-filteret på motivet). De uskarpeste sorteres fra, og resten vægtes efter skarphed.</p>
+<p><b>Justering.</b> <i>Månen, Solen og planeter:</i> skiven findes, og skala, drejning og forskydning bestemmes ved fasekorrelation (Fourier-transformation), til sidst med brøkdele af en pixel. <i>Stjernefelter:</i> stjernerne findes, og trekanter af nabostjerner sammenlignes – trekanternes form afhænger ikke af drejning og skala – så billeder fra forskellige nætter kan lægges oven i hinanden.</p>
+<p><b>Lokal justering.</b> Atmosfæren forvrænger forskellige dele af et stort motiv forskelligt. Billedet deles i felter på 64 × 64 pixel; hvert felts forskydning måles, feltet glattes, og billedet rettes felt for felt.</p>
+<p><b>Stakning.</b> Pixelværdierne beregnes med bikubisk interpolation, lysstyrken tilpasses referencen, og billederne midles. Kanter og Unistellars runde ramme tones blødt ud.</p>
+<p>Metoden er beskrevet og afprøvet på siden <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> og i rapporten <a href='https://mhgfysik.dk/stakning/Maanen-supernovaer-og-stakning.pdf'>Månen, supernovaer og stakning</a>. Bedst til Månen; til planeter og galakser er gevinsten mindre, fordi billederne fra fx Unistellar allerede er stakket og strakt i teleskopet.</p>"
+         data-en="<p><b>Sharpness.</b> Each frame gets a sharpness score (the variance of the Laplacian on the subject). The blurriest are rejected and the rest are weighted by sharpness.</p>
+<p><b>Alignment.</b> <i>The Moon, the Sun and planets:</i> the disc is found, and scale, rotation and shift are determined by phase correlation (Fourier transform), finally to a fraction of a pixel. <i>Star fields:</i> the stars are found and triangles of neighbouring stars are compared – a triangle’s shape does not depend on rotation and scale – so images from different nights can be combined.</p>
+<p><b>Local alignment.</b> The atmosphere distorts different parts of a large subject differently. The image is divided into 64 × 64 pixel tiles; each tile’s shift is measured, the field is smoothed and the frame is corrected region by region.</p>
+<p><b>Stacking.</b> Pixel values are computed by bicubic interpolation, brightness is matched to the reference, and the frames are averaged. Edges and Unistellar’s round frame are feathered.</p>
+<p>The method is described and tested on the page <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> and in the report <a href='https://mhgfysik.dk/stakning/Moon-supernovae-and-stacking.pdf'>The Moon, supernovae and stacking</a>. Best for the Moon; for planets and galaxies the gain is smaller, because images from e.g. a Unistellar are already stacked and stretched in the telescope.</p>">…</div>
+    <p class="note" data-da="Tip: Appen kan installeres (knappen øverst, når browseren tilbyder det) eller hentes som én HTML-fil, der virker uden internet – bare åbn filen i Chrome, Edge, Firefox eller Safari. Store billeder (fx 3200 × 2400) kræver en del hukommelse; 10–15 billeder går fint på en almindelig computer." data-en="Tip: The app can be installed (the button at the top, when the browser offers it) or downloaded as one HTML file that works offline – just open the file in Chrome, Edge, Firefox or Safari. Large images (e.g. 3200 × 2400) need a fair amount of memory; 10–15 images are fine on an ordinary computer.">…</p>
+  </section>
+</main>
+<footer>© Michael H. Grant · <a href="https://mhgfysik.dk/">mhgfysik.dk</a> · <span data-da="Udviklet sammen med Claude (Anthropic), november 2026." data-en="Developed together with Claude (Anthropic), November 2026.">…</span></footer>
+
+<script>
+/* Stakke-kerne: justering og stakning af astrofotos (Måne, planeter, stjernefelter).
+   Michael H. Grant · mhgfysik.dk · 2026. Ren JavaScript, ingen afhængigheder. */
+'use strict';
+const SC = (() => {
+
+// ---------- grundlæggende billedværktøjer ----------
+function toGray(img) {
+  const { w, h, d } = img, g = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+  return g;
+}
+function downsample(g, w, h, f) {
+  if (f <= 1) return { g: g, w, h };
+  const W = Math.floor(w / f), H = Math.floor(h / f), o = new Float32Array(W * H), n = f * f;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let yy = 0; yy < f; yy++) { const r = (y * f + yy) * w + x * f; for (let xx = 0; xx < f; xx++) s += g[r + xx]; }
+    o[y * W + x] = s / n;
+  }
+  return { g: o, w: W, h: H };
+}
+function boxesForGauss(sigma, n) {
+  const wIdeal = Math.sqrt((12 * sigma * sigma / n) + 1);
+  let wl = Math.floor(wIdeal); if (wl % 2 === 0) wl--;
+  const wu = wl + 2, mIdeal = (12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4);
+  const m = Math.round(mIdeal), sizes = [];
+  for (let i = 0; i < n; i++) sizes.push(i < m ? wl : wu);
+  return sizes;
+}
+function boxH(s, t, w, h, r) {
+  const iarr = 1 / (r + r + 1);
+  for (let i = 0; i < h; i++) {
+    let ti = i * w, li = ti, ri = ti + r; const fv = s[ti], lv = s[ti + w - 1]; let val = (r + 1) * fv;
+    for (let j = 0; j < r; j++) val += s[ti + Math.min(j, w - 1)];
+    for (let j = 0; j <= r; j++) { val += s[Math.min(ri++, ti + w - 1)] - fv; t[ti++] = val * iarr; }
+    for (let j = r + 1; j < w - r; j++) { val += s[ri++] - s[li++]; t[ti++] = val * iarr; }
+    for (let j = w - r; j < w; j++) { val += lv - s[li++]; t[ti++] = val * iarr; }
+  }
+}
+function boxT(s, t, w, h, r) {
+  const iarr = 1 / (r + r + 1);
+  for (let i = 0; i < w; i++) {
+    let ti = i, li = ti, ri = ti + r * w; const fv = s[ti], lv = s[ti + w * (h - 1)]; let val = (r + 1) * fv;
+    for (let j = 0; j < r; j++) val += s[ti + Math.min(j, h - 1) * w];
+    for (let j = 0; j <= r; j++) { val += s[Math.min(ri, ti + w * (h - 1))] - fv; t[ti] = val * iarr; ri += w; ti += w; }
+    for (let j = r + 1; j < h - r; j++) { val += s[ri] - s[li]; t[ti] = val * iarr; li += w; ri += w; ti += w; }
+    for (let j = h - r; j < h; j++) { val += lv - s[li]; t[ti] = val * iarr; li += w; ti += w; }
+  }
+}
+function blur(src, w, h, sigma) {
+  if (sigma <= 0.3) return Float32Array.from(src);
+  const bxs = boxesForGauss(sigma, 3);
+  let a = Float32Array.from(src), b = new Float32Array(src.length);
+  for (const bx of bxs) {
+    const r = Math.min((bx - 1) / 2, Math.floor((Math.min(w, h) - 1) / 2));
+    boxH(a, b, w, h, r); boxT(b, a, w, h, r);
+  }
+  return a;
+}
+function highpass(g, w, h, sigma) { const b = blur(g, w, h, sigma), o = new Float32Array(g.length); for (let i = 0; i < g.length; i++) o[i] = g[i] - b[i]; return o; }
+function percentile(arr, p) { const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.max(0, Math.floor(p / 100 * (a.length - 1))))]; }
+function otsu(vals) {
+  const hist = new Float64Array(256); let n = 0;
+  for (const v of vals) { hist[Math.max(0, Math.min(255, v | 0))]++; n++; }
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break;
+    sumB += t * hist[t]; const mB = sumB / wB, mF = (sum - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; thr = t; }
+  }
+  return thr + 0.5;
+}
+
+// Unistellar-rammer: kvadratiske billeder har en rund ramme; kun området inden for 0,40·bredden bruges
+function frameInfo(w, h) { const sq = Math.abs(w - h) < 5; return { sq, cx: w / 2, cy: h / 2, r: 0.40 * w }; }
+function inFrame(fi, x, y) { if (!fi.sq) return true; const dx = x - fi.cx, dy = y - fi.cy; return dx * dx + dy * dy < fi.r * fi.r; }
+// kantvægt (0..1) – blød overgang 20 px fra kanterne
+function edgeWeight(fi, w, h, x, y) {
+  let e = Math.min(x, y, w - 1 - x, h - 1 - y);
+  if (fi.sq) e = Math.min(e, fi.r - Math.hypot(x - fi.cx, y - fi.cy));
+  return e <= 0 ? 0 : (e >= 20 ? 1 : e / 20);
+}
+
+// ---------- FFT og fasekorrelation ----------
+const plans = {};
+function plan(N) {
+  if (plans[N]) return plans[N];
+  const rev = new Uint32Array(N); for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; rev[i] = j; }
+  const cs = new Float64Array(N / 2), sn = new Float64Array(N / 2);
+  for (let k = 0; k < N / 2; k++) { cs[k] = Math.cos(2 * Math.PI * k / N); sn[k] = -Math.sin(2 * Math.PI * k / N); }
+  const H = new Float64Array(N); for (let i = 0; i < N; i++) H[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / N);
+  return (plans[N] = { N, rev, cs, sn, H, tr: new Float64Array(N * N), ti: new Float64Array(N * N),
+    ar: new Float64Array(N * N), ai: new Float64Array(N * N), br: new Float64Array(N * N), bi: new Float64Array(N * N) });
+}
+// FFT af én række (in place) i re/im fra offset o
+function fftRow(P, re, im, o, inv) {
+  const N = P.N, rev = P.rev, cs = P.cs, sn = P.sn;
+  for (let i = 1; i < N; i++) { const j = rev[i]; if (i < j) { let t = re[o + i]; re[o + i] = re[o + j]; re[o + j] = t; t = im[o + i]; im[o + i] = im[o + j]; im[o + j] = t; } }
+  for (let len = 2; len <= N; len <<= 1) {
+    const half = len >> 1, st = N / len;
+    for (let i = 0; i < N; i += len) for (let j = 0; j < half; j++) {
+      const wr = cs[j * st], wi = inv ? -sn[j * st] : sn[j * st];
+      const a = o + i + j, b = a + half, xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
+      re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+    }
+  }
+}
+function transpose(src, dst, N) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) dst[x * N + y] = src[y * N + x]; }
+function fft2(P, re, im, inv) {
+  const N = P.N;
+  for (let y = 0; y < N; y++) fftRow(P, re, im, y * N, inv);
+  transpose(re, P.tr, N); transpose(im, P.ti, N);
+  for (let y = 0; y < N; y++) fftRow(P, P.tr, P.ti, y * N, inv);
+  transpose(P.tr, re, N); transpose(P.ti, im, N);
+}
+// spektrum af et vinduet billede (returnerer egne kopier)
+function spectrum(a, N) {
+  const P = plan(N), H = P.H, re = new Float64Array(N * N), im = new Float64Array(N * N);
+  let m = 0; for (let k = 0; k < N * N; k++) m += a[k]; m /= N * N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x; re[k] = (a[k] - m) * H[x] * H[y]; }
+  fft2(P, re, im, false);
+  return { re, im, N };
+}
+// a, b: N×N. Returnerer {dx,dy,peak}: b(x) ≈ a(x − d). a kan være et færdigt spektrum.
+function phaseCorr(a, b, N) {
+  const P = plan(N), H = P.H, br = P.br, bi = P.bi;
+  let A;
+  if (a.re) A = a; else { const Ar = P.ar, Ai = P.ai; let m = 0; for (let k = 0; k < N * N; k++) m += a[k]; m /= N * N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x; Ar[k] = (a[k] - m) * H[x] * H[y]; Ai[k] = 0; }
+    fft2(P, Ar, Ai, false); A = { re: Ar, im: Ai }; }
+  let mb = 0; for (let k = 0; k < N * N; k++) mb += b[k]; mb /= N * N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x; br[k] = (b[k] - mb) * H[x] * H[y]; bi[k] = 0; }
+  fft2(P, br, bi, false);
+  const ar = A.re, ai = A.im;
+  for (let k = 0; k < N * N; k++) {
+    const re = br[k] * ar[k] + bi[k] * ai[k], im = bi[k] * ar[k] - br[k] * ai[k], m = Math.hypot(re, im) + 1e-12;
+    br[k] = re / m; bi[k] = im / m;
+  }
+  fft2(P, br, bi, true);
+  let best = -1e9, bx = 0, by = 0;
+  for (let k = 0; k < N * N; k++) if (br[k] > best) { best = br[k]; bx = k % N; by = (k / N) | 0; }
+  const v = (x, y) => br[((y + N) % N) * N + ((x + N) % N)];
+  const sub = (m, c, p) => { const den = m - 2 * c + p; return Math.abs(den) < 1e-12 ? 0 : 0.5 * (m - p) / den; };
+  let dx = bx + sub(v(bx - 1, by), best, v(bx + 1, by)), dy = by + sub(v(bx, by - 1), best, v(bx, by + 1));
+  if (dx > N / 2) dx -= N; if (dy > N / 2) dy -= N;
+  return { dx, dy, peak: best / (N * N) };
+}
+
+// ---------- prøvetagning ----------
+function bilinearG(g, w, h, x, y) {
+  if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+  const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+  return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+}
+function cubicW(t) { // Keys, a = −0,5
+  const a = -0.5, at = Math.abs(t);
+  if (at <= 1) return (a + 2) * at * at * at - (a + 3) * at * at + 1;
+  if (at < 2) return a * at * at * at - 5 * a * at * at + 8 * a * at - 4 * a;
+  return 0;
+}
+const wx = new Float64Array(4), wy = new Float64Array(4);
+function bicubicRGB(img, x, y, out) {
+  const { w, h, d } = img;
+  if (x < 1 || y < 1 || x > w - 3 || y > h - 3) return false;
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+  for (let k = 0; k < 4; k++) { wx[k] = cubicW(fx - (k - 1)); wy[k] = cubicW(fy - (k - 1)); }
+  let r = 0, gg = 0, b = 0;
+  for (let j = 0; j < 4; j++) {
+    const row = ((y0 - 1 + j) * w + (x0 - 1)) * 4; let rr = 0, rg = 0, rb = 0;
+    for (let i = 0; i < 4; i++) { const p = row + i * 4, ww = wx[i]; rr += d[p] * ww; rg += d[p + 1] * ww; rb += d[p + 2] * ww; }
+    r += rr * wy[j]; gg += rg * wy[j]; b += rb * wy[j];
+  }
+  out[0] = r; out[1] = gg; out[2] = b; return true;
+}
+
+// ---------- analyse af hvert billede ----------
+function analyse(img) {
+  const g = toGray(img), fi = frameInfo(img.w, img.h);
+  const f = Math.max(1, Math.round(Math.max(img.w, img.h) / 600)), ds = downsample(g, img.w, img.h, f);
+  const vals = [];
+  for (let y = 0; y < ds.h; y++) for (let x = 0; x < ds.w; x++) if (inFrame(fi, (x + 0.5) * f, (y + 0.5) * f)) vals.push(ds.g[y * ds.w + x]);
+  const thr = Math.max(otsu(vals), percentile(vals, 50) + 12);
+  // sammenhængende lyse områder (4-naboskab); det største bruges som objekt
+  const W = ds.w, H = ds.h, lab = new Int32Array(W * H), stack = [];
+  let nComp = 0, best = { n: 0 }, totalA = 0;
+  for (let p = 0; p < W * H; p++) {
+    if (lab[p] || ds.g[p] <= thr || !inFrame(fi, (p % W + 0.5) * f, ((p / W | 0) + 0.5) * f)) continue;
+    nComp++; let n = 0, sx = 0, sy = 0; const pts = []; lab[p] = nComp; stack.push(p);
+    while (stack.length) {
+      const q = stack.pop(), x = q % W, y = (q / W) | 0; n++; sx += x; sy += y; pts.push(q);
+      const nb = [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1];
+      for (const r of nb) if (r >= 0 && !lab[r] && ds.g[r] > thr && inFrame(fi, (r % W + 0.5) * f, ((r / W | 0) + 0.5) * f)) { lab[r] = nComp; stack.push(r); }
+    }
+    totalA += n;
+    if (n > best.n) best = { n, sx, sy, pts };
+  }
+  const A = best.n;
+  const cx = A ? (best.sx / A + 0.5) * f : img.w / 2, cy = A ? (best.sy / A + 0.5) * f : img.h / 2;
+  let rmax = 0;
+  if (A) for (const q of best.pts) { const r = Math.hypot((q % W + 0.5) * f - cx, ((q / W | 0) + 0.5) * f - cy); if (r > rmax) rmax = r; }
+  rmax += f;
+  const nValid = vals.length;
+  return { g, fi, thr, area: A * f * f, frac: A / Math.max(1, nValid), dom: A / Math.max(1, totalA), nComp, cx, cy, rmax, ds, f };
+}
+// skarphed: varians af Laplace på objektet (højst 1024×1024 omkring objektet)
+function sharpness(img, an, mode) {
+  const { g } = an, w = img.w, h = img.h;
+  const half = mode === 'stars' ? 512 : Math.min(1100, Math.ceil(an.rmax + 20));
+  const x0 = Math.max(1, Math.round(an.cx - half)), x1 = Math.min(w - 2, Math.round(an.cx + half));
+  const y0 = Math.max(1, Math.round(an.cy - half)), y1 = Math.min(h - 2, Math.round(an.cy + half));
+  const W = x1 - x0, H = y1 - y0, sub = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sub[y * W + x] = g[(y + y0) * w + x + x0];
+  const b = blur(sub, W, H, 0.8);
+  let s = 0, s2 = 0, n = 0;
+  const thr = mode === 'stars' ? -1 : an.thr;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const k = y * W + x; if (sub[k] <= thr || !inFrame(an.fi, x + x0, y + y0)) continue;
+    const L = b[k - 1] + b[k + 1] + b[k - W] + b[k + W] - 4 * b[k]; s += L; s2 += L * L; n++;
+  }
+  return n ? s2 / n - (s / n) * (s / n) : 0;
+}
+
+// ---------- stjerner og trekantsmatch ----------
+function detectStars(img, an, maxN) {
+  const f = Math.max(1, Math.round(Math.max(img.w, img.h) / 1700));
+  const ds = downsample(an.g, img.w, img.h, f), w = ds.w, h = ds.h;
+  const b1 = blur(ds.g, w, h, 1.2), b2 = blur(ds.g, w, h, 6), hp = new Float32Array(w * h);
+  for (let i = 0; i < hp.length; i++) hp[i] = b1[i] - b2[i];
+  const samp = []; for (let i = 0; i < hp.length; i += 7) samp.push(Math.abs(hp[i]));
+  const noise = percentile(samp, 50) * 1.4826 + 1e-3, thr = 6 * noise, cand = [];
+  for (let y = 4; y < h - 4; y++) for (let x = 4; x < w - 4; x++) {
+    const k = y * w + x, v = hp[k]; if (v < thr) continue;
+    let ok = true;
+    for (let dy = -2; dy <= 2 && ok; dy++) for (let dx = -2; dx <= 2; dx++) if ((dx || dy) && hp[k + dy * w + dx] > v) { ok = false; break; }
+    if (!ok || !inFrame(an.fi, (x + 0.5) * f, (y + 0.5) * f) || !inFrame(an.fi, (x + 0.5) * f + 12 * f, (y + 0.5) * f) || !inFrame(an.fi, (x + 0.5) * f - 12 * f, (y + 0.5) * f)) continue;
+    let sw = 0, sx = 0, sy = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = Math.max(0, hp[k + dy * w + dx]); sw += q; sx += q * dx; sy += q * dy; }
+    cand.push({ x: (x + sx / sw + 0.5) * f - 0.5, y: (y + sy / sw + 0.5) * f - 0.5, v });
+  }
+  cand.sort((a, b) => b.v - a.v);
+  return cand.slice(0, maxN);
+}
+function triangles(st) {
+  const n = st.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const nb = []; for (let j = 0; j < n; j++) if (j !== i) nb.push([Math.hypot(st[i].x - st[j].x, st[i].y - st[j].y), j]);
+    nb.sort((a, b) => a[0] - b[0]); const ids = nb.slice(0, 5).map(z => z[1]);
+    for (let a = 0; a < ids.length; a++) for (let c = a + 1; c < ids.length; c++) {
+      const P = [i, ids[a], ids[c]], s = [];
+      for (let k = 0; k < 3; k++) { const p = st[P[(k + 1) % 3]], q = st[P[(k + 2) % 3]]; s.push([Math.hypot(p.x - q.x, p.y - q.y), P[k]]); } // side modsat P[k]
+      s.sort((u, v) => u[0] - v[0]);
+      if (s[0][0] < 1e-6) continue;
+      out.push({ inv: [s[2][0] / s[1][0], s[1][0] / s[0][0]], v: [s[0][1], s[1][1], s[2][1]] });
+    }
+  }
+  return out;
+}
+function fitSim(P, Q, wts) { // P (ref) → Q (billede)
+  let sw = 0, px = 0, py = 0, qx = 0, qy = 0;
+  for (let i = 0; i < P.length; i++) { const w = wts ? wts[i] : 1; sw += w; px += w * P[i][0]; py += w * P[i][1]; qx += w * Q[i][0]; qy += w * Q[i][1]; }
+  px /= sw; py /= sw; qx /= sw; qy /= sw;
+  let sa = 0, sb = 0, sn = 0;
+  for (let i = 0; i < P.length; i++) {
+    const w = wts ? wts[i] : 1, x = P[i][0] - px, y = P[i][1] - py, X = Q[i][0] - qx, Y = Q[i][1] - qy;
+    sa += w * (x * X + y * Y); sb += w * (x * Y - y * X); sn += w * (x * x + y * y);
+  }
+  const a = sa / sn, b = sb / sn;
+  return { a, b, tx: qx - (a * px - b * py), ty: qy - (b * px + a * py) };
+}
+function applyT(T, x, y) { return [T.a * x - T.b * y + T.tx, T.b * x + T.a * y + T.ty]; }
+function matchStars(sr, sf) {
+  const tr = triangles(sr), tf = triangles(sf), pairs = [];
+  for (const t of tr) {
+    let best = 1e9, bt = null;
+    for (const u of tf) { const d = Math.abs(t.inv[0] - u.inv[0]) + Math.abs(t.inv[1] - u.inv[1]); if (d < best) { best = d; bt = u; } }
+    if (best < 0.02) for (let k = 0; k < 3; k++) pairs.push([t.v[k], bt.v[k], (pairs.length / 3) | 0]);
+  }
+  if (pairs.length < 6) return null;
+  let bestT = null, bestN = 0;
+  const ntri = pairs.length / 3;
+  for (let it = 0; it < ntri; it++) {
+    const P = [], Q = []; for (let k = 0; k < 3; k++) { const p = pairs[it * 3 + k]; P.push([sr[p[0]].x, sr[p[0]].y]); Q.push([sf[p[1]].x, sf[p[1]].y]); }
+    const T = fitSim(P, Q), sc = Math.hypot(T.a, T.b); if (sc < 0.5 || sc > 2) continue;
+    let n = 0; for (const p of pairs) { const q = applyT(T, sr[p[0]].x, sr[p[0]].y); if (Math.hypot(q[0] - sf[p[1]].x, q[1] - sf[p[1]].y) < 3 * sc) n++; }
+    if (n > bestN) { bestN = n; bestT = T; }
+  }
+  if (!bestT || bestN < 9) return null;
+  let T = bestT, used = 0, res = 0;
+  for (let rep = 0; rep < 3; rep++) {
+    const P = [], Q = [], tol = rep === 0 ? 4 : 2.5;
+    for (const s of sr) {
+      const q = applyT(T, s.x, s.y); let bd = 1e9, bj = -1;
+      for (let j = 0; j < sf.length; j++) { const d = Math.hypot(q[0] - sf[j].x, q[1] - sf[j].y); if (d < bd) { bd = d; bj = j; } }
+      if (bd < tol) { P.push([s.x, s.y]); Q.push([sf[bj].x, sf[bj].y]); }
+    }
+    if (P.length < 6) break;
+    T = fitSim(P, Q); used = P.length;
+    res = 0; const r = []; for (let i = 0; i < P.length; i++) { const q = applyT(T, P[i][0], P[i][1]); r.push(Math.hypot(q[0] - Q[i][0], q[1] - Q[i][1])); }
+    r.sort((u, v) => u - v); res = r[(r.length / 2) | 0];
+  }
+  return { T, n: used, res };
+}
+
+// ---------- justering af skive (Måne/planet) ----------
+// Udsnit af ref og billede på et gitter: ref-koordinat = (ox + k·i, oy + k·j)
+function sampleRefGrid(an, w, h, ox, oy, k, N) {
+  const o = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = bilinearG(an.g, w, h, ox + k * i, oy + k * j); o[j * N + i] = isNaN(v) ? 0 : v; }
+  return o;
+}
+function sampleFrameGrid(an, w, h, T, ox, oy, k, N) {
+  const o = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const q = applyT(T, ox + k * i, oy + k * j), v = bilinearG(an.g, w, h, q[0], q[1]); o[j * N + i] = isNaN(v) ? 0 : v;
+  }
+  return o;
+}
+function rotT(s, th, cr, cf) { // skala s, drejning th; ref-punkt cr ↦ billedpunkt cf
+  const a = s * Math.cos(th), b = s * Math.sin(th);
+  return { a, b, tx: cf[0] - (a * cr[0] - b * cr[1]), ty: cf[1] - (b * cr[0] + a * cr[1]) };
+}
+function shiftT(T, dxr, dyr) { return { a: T.a, b: T.b, tx: T.tx + T.a * dxr - T.b * dyr, ty: T.ty + T.b * dxr + T.a * dyr }; }
+function alignDisc(ref, anR, img, anF, N, k, maxRotDeg, wideScale, planet) {
+  const s0 = planet ? 1 : Math.sqrt(anF.area / Math.max(1, anR.area)), sig = planet ? 1.5 : 2.5;
+  const mk = (NN, kk) => {
+    const ox = anR.cx - kk * NN / 2, oy = anR.cy - kk * NN / 2;
+    const R = spectrum(highpass(sampleRefGrid(anR, ref.w, ref.h, ox, oy, kk, NN), NN, NN, sig), NN);
+    return (s, th) => {
+      const T = rotT(s, th, [anR.cx, anR.cy], [anF.cx, anF.cy]);
+      const F = highpass(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, kk, NN), NN, NN, sig);
+      return { s, th, pc: phaseCorr(R, F, NN), T, k: kk };
+    };
+  };
+  let score = planet ? mk(N, k) : mk(N / 2, k * 2), best = null;
+  const upd = r => { if (!best || r.pc.peak > best.pc.peak) best = r; };
+  // 1) skala (arealet kan være skævt, fx når Unistellar-rammen skærer skiven)
+  const mR = wideScale ? 30 : planet ? 0 : 6, stR = wideScale ? 0.02 : 0.01;
+  for (let m = -mR; m <= mR; m++) upd(score(s0 * Math.pow(1 + stR, m), 0));
+  // 2) drejning
+  const rs = planet ? 0.5 : 1; for (let d = -maxRotDeg; d <= maxRotDeg + 1e-9; d += rs) if (Math.abs(d) > 1e-9) upd(score(best.s, d * Math.PI / 180));
+  // 3) finjustering af skala og drejning
+  const fine = (ds, dt) => { const c = best; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) upd(score(c.s * (1 + a * ds), c.th + b * dt * Math.PI / 180)); };
+  const sf = planet ? 0 : 1;
+  fine(0.005 * sf, 0.3); fine(0.0025 * sf, 0.15);
+  if (!planet) { score = mk(N, k); best = score(best.s, best.th); }
+  fine(0.0012 * sf, 0.07); fine(0.0006 * sf, 0.035);
+  const T = shiftT(best.T, best.k * best.pc.dx, best.k * best.pc.dy);
+  return { T, rot: best.th * 180 / Math.PI, peak: best.pc.peak, scale: best.s };
+}
+// finjustering af forskydning i fuld opløsning (gitter k, størrelse N)
+function refineShift(ref, anR, img, anF, T, cx, cy, k, N, iters) {
+  const ox = cx - k * N / 2, oy = cy - k * N / 2;
+  const R = spectrum(highpass(sampleRefGrid(anR, ref.w, ref.h, ox, oy, k, N), N, N, 2), N);
+  let peak = 0;
+  for (let it = 0; it < (iters || 2); it++) {
+    const F = highpass(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, k, N), N, N, 2);
+    const pc = phaseCorr(R, F, N); peak = pc.peak;
+    T = shiftT(T, k * pc.dx, k * pc.dy);
+    if (Math.hypot(pc.dx, pc.dy) < 0.02) break;
+  }
+  return { T, peak };
+}
+
+// ---------- lokal justering ----------
+// Returnerer forskydningsfelt på et gitter (i output-pixels) for et billede, givet global T.
+function localField(refOutG, frameOutG, W, H, valid, tile, step, maxD, minPeak, smooth) {
+  maxD = maxD || tile / 6; minPeak = minPeak || 0.08; smooth = smooth || 1.2;
+  const gx = Math.floor((W - tile) / step) + 1, gy = Math.floor((H - tile) / step) + 1;
+  const dx = new Float32Array(gx * gy), dy = new Float32Array(gx * gy), wt = new Float32Array(gx * gy);
+  const a = new Float32Array(tile * tile), b = new Float32Array(tile * tile);
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    const x0 = i * step, y0 = j * step; let nv = 0, s = 0, s2 = 0;
+    for (let y = 0; y < tile; y++) for (let x = 0; x < tile; x++) {
+      const k = (y0 + y) * W + x0 + x; a[y * tile + x] = refOutG[k]; b[y * tile + x] = frameOutG[k];
+      if (valid[k]) nv++; s += refOutG[k]; s2 += refOutG[k] * refOutG[k];
+    }
+    const sd = Math.sqrt(Math.max(0, s2 / (tile * tile) - (s / (tile * tile)) ** 2));
+    if (nv < 0.9 * tile * tile || sd < 1.0) continue;
+    const pc = phaseCorr(a, b, tile);
+    if (pc.peak < minPeak || Math.hypot(pc.dx, pc.dy) > maxD) continue;
+    const q = (j * gx + i); dx[q] = pc.dx; dy[q] = pc.dy; wt[q] = pc.peak;
+  }
+  // normaliseret glatning over gitteret (σ = 1,2 gitterfelter)
+  const sm = (arr) => { const o = new Float32Array(arr.length); for (let q = 0; q < arr.length; q++) o[q] = arr[q] * wt[q]; return blur(o, gx, gy, smooth); };
+  const nx = sm(dx), ny = sm(dy), nw = blur(wt, gx, gy, smooth);
+  for (let q = 0; q < nx.length; q++) { const ww = nw[q]; if (ww > 1e-4) { nx[q] /= ww; ny[q] /= ww; } else { nx[q] = 0; ny[q] = 0; } }
+  let n = 0, mag = [], raw = []; for (let q = 0; q < wt.length; q++) if (wt[q] > 0) { n++; raw.push(Math.hypot(dx[q], dy[q])); mag.push(Math.hypot(nx[q], ny[q])); }
+  raw.sort((u, v) => u - v);
+  mag.sort((u, v) => u - v);
+  return { gx, gy, step, tile, dx: nx, dy: ny, nTiles: n, p95: mag.length ? mag[Math.floor(0.95 * (mag.length - 1))] : 0, rawMed: raw.length ? raw[raw.length >> 1] : 0 };
+}
+function fieldAt(F, x, y) { // bilineær interpolation af feltet i output-koordinater
+  let u = (x - F.tile / 2) / F.step, v = (y - F.tile / 2) / F.step;
+  u = Math.max(0, Math.min(F.gx - 1.001, u)); v = Math.max(0, Math.min(F.gy - 1.001, v));
+  const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = j * F.gx + i, i1 = Math.min(i + 1, F.gx - 1) - i, j1 = (Math.min(j + 1, F.gy - 1) - j) * F.gx;
+  const ix = (F.dx[k] * (1 - fu) + F.dx[k + i1] * fu) * (1 - fv) + (F.dx[k + j1] * (1 - fu) + F.dx[k + j1 + i1] * fu) * fv;
+  const iy = (F.dy[k] * (1 - fu) + F.dy[k + i1] * fu) * (1 - fv) + (F.dy[k + j1] * (1 - fu) + F.dy[k + j1 + i1] * fu) * fv;
+  return [ix, iy];
+}
+
+// ---------- hovedprogram ----------
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function run(imgs, opts, log, progress) {
+  log = log || (() => {}); progress = progress || (() => {});
+  const n = imgs.length;
+  progress(0, 'analyse');
+  const ans = [];
+  for (let i = 0; i < n; i++) { ans.push(analyse(imgs[i])); await tick(); }
+  // tilstand
+  let mode = opts.mode;
+  if (!mode || mode === 'auto') {
+    const med = k => ans.map(a => a[k]).sort((a, b) => a - b)[n >> 1];
+    if (med('frac') > 0.04) mode = 'moon';
+    else if (med('dom') > 0.5 && med('area') > 150 && med('nComp') < 25) mode = 'planet';
+    else mode = 'stars';
+  }
+  log('mode', mode);
+  // skarphed
+  const sh = [];
+  for (let i = 0; i < n; i++) { sh.push(sharpness(imgs[i], ans[i], mode)); progress((i + 1) / n * 0.1, 'skarphed'); await tick(); }
+  const shMax = Math.max(...sh);
+  let ri = sh.indexOf(shMax);
+  // reference for stjernefelter: billedet med flest stjerner
+  let stars = null;
+  if (mode === 'stars') {
+    stars = []; for (let i = 0; i < n; i++) { stars.push(detectStars(imgs[i], ans[i], 300)); await tick(); }
+    ri = 0; for (let i = 1; i < n; i++) if (stars[i].length > stars[ri].length) ri = i;
+  }
+  if (opts.refIndex != null) ri = opts.refIndex;
+  const ref = imgs[ri], anR = ans[ri];
+  const keepFrac = opts.keepFrac != null ? opts.keepFrac : (mode === 'moon' ? 0.6 : 1);
+  const order = sh.map((v, i) => i).sort((a, b) => sh[b] - sh[a]);
+  const nKeep = Math.max(1, Math.round(keepFrac * n)), keepSet = new Set(order.slice(0, nKeep).filter(i => sh[i] / shMax >= 0.5 || mode === 'stars'));
+  const frames = [];
+  for (let i = 0; i < n; i++) frames.push({ i, sharp: sh[i] / shMax, used: opts.include ? (opts.include.includes(i) || i === ri) : (keepSet.has(i) || i === ri), T: null, info: '' });
+  // output-gitter
+  let u = 1, ox = 0, oy = 0, W = ref.w, H = ref.h;
+  if (mode === 'planet') {
+    u = opts.upsample || 2; const half = Math.ceil(Math.max(anR.rmax * 1.25 + 12, 40));
+    ox = Math.round(anR.cx) - half; oy = Math.round(anR.cy) - half; W = H = 2 * half * u;
+  }
+  log('output', W + '×' + H, 'u', u);
+  // global justering
+  for (const fr of frames) {
+    if (!fr.used) { fr.info = 'fravalgt'; continue; }
+    const img = imgs[fr.i], an = ans[fr.i];
+    if (fr.i === ri) { fr.T = { a: 1, b: 0, tx: 0, ty: 0 }; fr.info = 'reference'; continue; }
+    if (mode === 'stars') {
+      const m = matchStars(stars[ri].slice(0, 60), stars[fr.i].slice(0, 60));
+      let m2 = m && matchStars(stars[ri], stars[fr.i]);
+      const mm = (m2 && m2.n >= (m ? m.n : 0)) ? m2 : m;
+      if (!mm) { fr.used = false; fr.info = 'ingen stjernematch'; continue; }
+      // finpudsning med alle stjerner
+      fr.T = mm.T; fr.info = mm.n + ' stjerner, rest ' + mm.res.toFixed(2) + ' px, drejning ' + (Math.atan2(mm.T.b, mm.T.a) * 180 / Math.PI).toFixed(1) + '°';
+    } else {
+      let g, r;
+      if (mode === 'moon') {
+        const N = 512, k = Math.max(1, (2 * anR.rmax * 1.05) / N);
+        g = alignDisc(ref, anR, img, an, N, k, 4, an.fi.sq !== anR.fi.sq, false);
+        const N2 = 1024, k2 = Math.max(1, (2 * anR.rmax * 1.05) / N2);
+        r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k2, N2, 3);
+      } else {
+        const N = 256, k = Math.max(0.35, (2 * anR.rmax * 1.4) / N);
+        g = alignDisc(ref, anR, img, an, N, k, 1.5, false, true);
+        r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k, N, 3);
+      }
+      fr.T = r.T; fr.info = 'drejning ' + g.rot.toFixed(2) + '°, skala ' + g.scale.toFixed(3) + ', korrelation ' + r.peak.toFixed(2);
+      if (r.peak < 0.02) { fr.used = false; fr.info += ' – for svag, fravalgt'; }
+    }
+    log('frame', fr.i, fr.info);
+    progress(0.1 + 0.3 * (fr.i + 1) / n, 'justering'); await tick();
+  }
+  const usedF = frames.filter(f => f.used);
+  // gitter-funktion
+  const toRef = (X, Y) => [ox + X / u, oy + Y / u];
+  // reference på output-gitteret (gråtone) til lokal justering og lysstyrke
+  const doLocal = opts.local != null ? opts.local : mode === 'moon';
+  const refOutG = new Float32Array(W * H), validR = new Uint8Array(W * H);
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const [x, y] = toRef(X, Y), v = bilinearG(anR.g, ref.w, ref.h, x, y);
+    if (!isNaN(v) && inFrame(anR.fi, x, y)) { refOutG[Y * W + X] = v; validR[Y * W + X] = 1; }
+  }
+  const hpS = 1.5 * u, objThr = anR.thr;
+  // reference for lokal justering: en hurtig global gråtonestak (mindre støj end ét billede)
+  let refHP = null; const frameOutGs = {};
+  if (doLocal) {
+    const sg = new Float32Array(W * H), sw = new Float32Array(W * H);
+    for (const fr of usedF) {
+      const img = imgs[fr.i], an = ans[fr.i], fOutG = new Float32Array(W * H), valid = new Uint8Array(W * H);
+      for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+        const k = Y * W + X; if (!validR[k]) continue;
+        const [x, y] = toRef(X, Y), q = applyT(fr.T, x, y), v = bilinearG(an.g, img.w, img.h, q[0], q[1]);
+        if (!isNaN(v) && inFrame(an.fi, q[0], q[1])) { fOutG[k] = v; valid[k] = 1; }
+      }
+      // lineær lysstyrketilpasning til referencen (gråtone)
+      const A = [], B = []; for (let k = 0; k < W * H; k += 37) if (valid[k] && refOutG[k] > (mode === 'stars' ? -1 : objThr)) { A.push(fOutG[k]); B.push(refOutG[k]); }
+      let g = 1, o = 0;
+      if (A.length > 200) { const a0 = percentile(A, 3), a1 = percentile(A, 99.5), b0 = percentile(B, 3), b1 = percentile(B, 99.5); g = (b1 - b0) / Math.max(1e-3, a1 - a0); o = b0 - g * a0; }
+      for (let k = 0; k < W * H; k++) if (valid[k]) { fOutG[k] = fOutG[k] * g + o; sg[k] += fOutG[k]; sw[k] += 1; }
+      frameOutGs[fr.i] = { g: fOutG, valid };
+      await tick();
+    }
+    for (let k = 0; k < W * H; k++) sg[k] = sw[k] > 0 ? sg[k] / sw[k] : refOutG[k];
+    refHP = highpass(sg, W, H, hpS);
+  }
+  const useStackRef = opts.stackRef != null ? opts.stackRef : false, refHP1 = doLocal ? highpass(refOutG, W, H, hpS) : null;
+  // akkumulering
+  const acc = new Float32Array(W * H * 3), wsum = new Float32Array(W * H), refOut = new Float32Array(W * H * 3);
+  const rgb = new Float64Array(3);
+  let fdone = 0;
+  for (const fr of usedF) {
+    const img = imgs[fr.i], an = ans[fr.i], T = fr.T;
+    // lysstyrketilpasning (lineær pr. kanal, percentiler på fælles område)
+    const gain = [1, 1, 1], off = [0, 0, 0];
+    if (fr.i !== ri) {
+      const A = [[], [], []], B = [[], [], []]; let tries = 0;
+      const rnd = mulberry(fr.i + 7);
+      while (A[0].length < 20000 && tries < 400000) {
+        tries++; const X = rnd() * (W - 1), Y = rnd() * (H - 1), [x, y] = toRef(X, Y);
+        if (!validR[(Y | 0) * W + (X | 0)]) continue;
+        if (mode !== 'stars' && refOutG[(Y | 0) * W + (X | 0)] < objThr) continue;
+        const q = applyT(T, x, y); if (!inFrame(an.fi, q[0], q[1])) continue;
+        const r1 = new Float64Array(3); if (!bicubicRGB(ref, x, y, r1) || !bicubicRGB(img, q[0], q[1], rgb)) continue;
+        for (let c = 0; c < 3; c++) { A[c].push(rgb[c]); B[c].push(r1[c]); }
+      }
+      if (A[0].length > 500) {
+        const lo = mode === 'stars' ? 20 : 3, hi = 99.5;
+        for (let c = 0; c < 3; c++) {
+          const a0 = percentile(A[c], lo), a1 = percentile(A[c], hi), b0 = percentile(B[c], lo), b1 = percentile(B[c], hi);
+          if (mode === 'stars') { gain[c] = (b1 - b0) / Math.max(1e-3, a1 - a0); off[c] = b0 - gain[c] * a0; }
+          else { gain[c] = b1 / Math.max(1e-3, a1); off[c] = 0; }
+        }
+      }
+    }
+    // lokalt felt
+    let F = null;
+    if (doLocal && (fr.i !== ri || opts.warpRef)) {
+      const fo = frameOutGs[fr.i];
+      const fHP = highpass(fo.g, W, H, hpS);
+      const tile = opts.tile || (mode === 'moon' ? 64 : 32), step = opts.step || tile / 2;
+      F = localField(useStackRef ? refHP : refHP1, fHP, W, H, fo.valid, tile, step, mode === 'moon' ? 4 * u : 3 * u, opts.minPeak || 0.05, opts.smooth || 1.25);
+      delete frameOutGs[fr.i];
+      fr.info += ' · lokal: ' + F.nTiles + ' felter, 95 % ≤ ' + (F.p95 / u).toFixed(2) + ' px';
+      await tick();
+    }
+    const wF = mode === 'stars' ? 1 : fr.sharp;
+    const isRef = fr.i === ri;
+    for (let Y = 0; Y < H; Y++) {
+      for (let X = 0; X < W; X++) {
+        const k = Y * W + X; if (!validR[k]) continue;
+        let px = X, py = Y;
+        if (F) { const d = fieldAt(F, X, Y); px += d[0]; py += d[1]; }
+        const [x, y] = toRef(px, py), q = applyT(T, x, y);
+        const ew = edgeWeight(an.fi, img.w, img.h, q[0], q[1]); if (ew <= 0) continue;
+        if (!bicubicRGB(img, q[0], q[1], rgb)) continue;
+        const ww = wF * ew;
+        for (let c = 0; c < 3; c++) { const v = rgb[c] * gain[c] + off[c]; acc[k * 3 + c] += v * ww; if (isRef) refOut[k * 3 + c] = rgb[c]; }
+        wsum[k] += ww;
+      }
+      if ((Y & 127) === 0) { progress(0.4 + 0.55 * (fdone + Y / H) / usedF.length, 'stakning'); await tick(); }
+    }
+    fdone++;
+  }
+  const out = new Float32Array(W * H * 3);
+  for (let k = 0; k < W * H; k++) {
+    if (wsum[k] > 0) for (let c = 0; c < 3; c++) out[k * 3 + c] = acc[k * 3 + c] / wsum[k];
+    else for (let c = 0; c < 3; c++) out[k * 3 + c] = refOut[k * 3 + c];
+  }
+  progress(1, 'færdig');
+  return { mode, W, H, u, out, ref: refOut, frames, ri };
+}
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// skærpning: to-skala unsharp mask på RGB-float
+function sharpen(rgb, W, H, s1, a1, s2, a2) {
+  const out = new Float32Array(rgb.length), ch = new Float32Array(W * H);
+  for (let c = 0; c < 3; c++) {
+    for (let k = 0; k < W * H; k++) ch[k] = rgb[k * 3 + c];
+    let x = ch;
+    if (a1 > 0) { const b = blur(x, W, H, s1), y = new Float32Array(W * H); for (let k = 0; k < y.length; k++) y[k] = x[k] + a1 * (x[k] - b[k]); x = y; }
+    if (a2 > 0) { const b = blur(x, W, H, s2), y = new Float32Array(W * H); for (let k = 0; k < y.length; k++) y[k] = x[k] + a2 * (x[k] - b[k]); x = y; }
+    for (let k = 0; k < W * H; k++) out[k * 3 + c] = x[k];
+  }
+  return out;
+}
+return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
+})();
+
+
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let lang = (navigator.language || 'da').startsWith('da') ? 'da' : 'en';
+  try { const q = new URLSearchParams(location.search).get('lang'); if (q) lang = q; } catch (e) {}
+  const T = (da, en) => lang === 'da' ? da : en;
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-da]').forEach(el => { el.innerHTML = el.getAttribute('data-' + lang); });
+    $('lang').textContent = lang === 'da' ? 'English' : 'Dansk';
+    document.title = T('Stakke-app · Michael H. Grant', 'Stacking app · Michael H. Grant');
+    if (state.res) renderTable();
+    updCount();
+  }
+  $('lang').onclick = () => { lang = lang === 'da' ? 'en' : 'da'; applyLang(); };
+
+  const state = { files: [], imgs: [], res: null, view: 'stack', sharp: null };
+  // ---------- indlæsning ----------
+  const drop = $('drop');
+  drop.onclick = () => $('files').click();
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+  $('files').onchange = e => addFiles(e.target.files);
+  async function addFiles(list) {
+    const arr = [...list].filter(f => /image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?)$/i.test(f.name));
+    if (!arr.length) return;
+    state.files = arr.sort((a, b) => a.name.localeCompare(b.name)); state.imgs = []; state.res = null;
+    $('resultCard').classList.add('hidden');
+    const th = $('thumbs'); th.innerHTML = '';
+    status(T('Indlæser billeder …', 'Loading images …'));
+    for (const f of state.files) {
+      try {
+        const bmp = await createImageBitmap(f);
+        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+        const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+        const id = ctx.getImageData(0, 0, c.width, c.height);
+        state.imgs.push({ w: c.width, h: c.height, d: id.data, name: f.name });
+        const fig = document.createElement('figure'), im = document.createElement('img');
+        im.src = URL.createObjectURL(f); fig.appendChild(im);
+        fig.appendChild(document.createTextNode(f.name.length > 22 ? f.name.slice(0, 10) + '…' + f.name.slice(-10) : f.name));
+        th.appendChild(fig);
+        bmp.close && bmp.close();
+      } catch (e) { console.error(e); status(T('Kunne ikke læse ', 'Could not read ') + f.name); }
+    }
+    status('');
+    updCount();
+  }
+  function updCount() {
+    const n = state.imgs.length;
+    $('count').textContent = n ? (n + T(' billeder klar', ' images ready') + (n && new Set(state.imgs.map(i => i.w + 'x' + i.h)).size > 1 ? T(' (forskellige størrelser – det er i orden)', ' (different sizes – that is fine)') : '')) : '';
+    $('go').disabled = n < 2;
+  }
+  const keep = $('keep');
+  keep.oninput = () => { $('keepv').textContent = +keep.value ? keep.value + ' %' : 'auto'; };
+  function status(t) { $('status').textContent = t; }
+
+  // ---------- stakning ----------
+  $('go').onclick = async () => {
+    const btn = $('go'); btn.disabled = true; $('prog').classList.remove('hidden');
+    const t0 = performance.now();
+    const names = { analyse: T('analyserer', 'analysing'), skarphed: T('måler skarphed', 'measuring sharpness'), justering: T('justerer', 'aligning'), stakning: T('stakker', 'stacking'), 'færdig': T('færdig', 'done') };
+    try {
+      const mode = $('mode').value;
+      const opts = { mode, local: $('local').checked ? undefined : false, upsample: $('up').checked ? 2 : 1 };
+      if (+keep.value) opts.keepFrac = +keep.value / 100;
+      if (!$('local').checked) opts.local = false;
+      const res = await SC.run(state.imgs, opts, () => {}, (p, s) => { $('prog').value = p; status((names[s] || s) + ' … ' + Math.round(p * 100) + ' %'); });
+      if (res.mode !== 'moon' && $('local').checked && opts.local === undefined) {} // lokal kun som standard for Månen
+      state.res = res;
+      const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
+      $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
+      const used = res.frames.filter(f => f.used).length;
+      status(T('Færdig på ', 'Done in ') + ((performance.now() - t0) / 1000).toFixed(1) + ' s · ' + T('motiv: ', 'subject: ') + modeName(res.mode) + ' · ' + used + T(' af ', ' of ') + res.frames.length + T(' billeder brugt', ' frames used'));
+      $('resultCard').classList.remove('hidden');
+      $('dims').textContent = res.W + ' × ' + res.H + ' px' + (u > 1 ? T(' (forstørret ', ' (upsampled ') + u + '×)' : '');
+      renderTable(); resharpen(); show('stack');
+      $('resultCard').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      console.error(e); status(T('Fejl: ', 'Error: ') + e.message);
+    } finally { btn.disabled = false; $('prog').classList.add('hidden'); }
+  };
+  const modeName = m => ({ moon: T('Månen/Solen', 'Moon/Sun'), planet: T('planet', 'planet'), stars: T('stjernefelt', 'star field') })[m] || m;
+  function renderTable() {
+    const r = state.res; if (!r) return;
+    let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
+    for (const f of r.frames) {
+      const info = lang === 'da' ? f.info : f.info.replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('for svag, fravalgt', 'too weak, rejected');
+      h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(state.imgs[f.i].name) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
+    }
+    $('ftab').innerHTML = h;
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  // ---------- visning og skærpning ----------
+  ['a1', 's1', 'a2', 's2'].forEach(id => { $(id).addEventListener('input', () => { lbl(); clearTimeout(state.tm); state.tm = setTimeout(resharpen, 120); }); });
+  function lbl() { $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; }
+  function sharpArr(src) { const r = state.res, u = r.u; return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value); }
+  function resharpen() { lbl(); if (!state.res) return; state.sharp = { stack: sharpArr(state.res.out), ref: null }; show(state.view); }
+  function toImageData(arr, W, H) {
+    const id = new ImageData(W, H), d = id.data;
+    for (let k = 0, j = 0; k < W * H; k++, j += 4) { d[j] = arr[k * 3]; d[j + 1] = arr[k * 3 + 1]; d[j + 2] = arr[k * 3 + 2]; d[j + 3] = 255; }
+    return id;
+  }
+  function show(v) {
+    state.view = v; const r = state.res; if (!r) return;
+    if (v === 'ref' && !state.sharp.ref) state.sharp.ref = sharpArr(r.ref);
+    const cv = $('cv'); cv.width = r.W; cv.height = r.H;
+    cv.getContext('2d').putImageData(toImageData(v === 'ref' ? state.sharp.ref : state.sharp.stack, r.W, r.H), 0, 0);
+    $('tStack').classList.toggle('on', v === 'stack'); $('tRef').classList.toggle('on', v === 'ref');
+  }
+  $('tStack').onclick = () => show('stack');
+  $('tRef').onclick = () => show('ref');
+  $('tZoom').onclick = () => { $('viewer').classList.toggle('zoom'); $('tZoom').classList.toggle('on'); };
+
+  function baseName() { const n = state.imgs[state.res.ri].name.replace(/\.[^.]+$/, ''); return n + '-stak-' + state.res.frames.filter(f => f.used).length; }
+  function saveCanvas(c, name) { c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png'); }
+  $('save').onclick = () => { show('stack'); saveCanvas($('cv'), baseName() + '.png'); };
+  $('saveCmp').onclick = () => {
+    const r = state.res; if (!state.sharp.ref) state.sharp.ref = sharpArr(r.ref);
+    const c = document.createElement('canvas'); c.width = r.W * 2 + 8; c.height = r.H; const ctx = c.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.putImageData(toImageData(state.sharp.ref, r.W, r.H), 0, 0); ctx.putImageData(toImageData(state.sharp.stack, r.W, r.H), r.W + 8, 0);
+    const fs = Math.max(14, Math.round(r.H / 28)); ctx.font = fs + 'px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(T('Bedste enkeltbillede', 'Best single frame'), fs * 0.6, fs * 1.4);
+    ctx.fillText(T('Stak af ', 'Stack of ') + r.frames.filter(f => f.used).length, r.W + 8 + fs * 0.6, fs * 1.4);
+    saveCanvas(c, baseName() + '-foer-efter.png');
+  };
+
+  // ---------- installation ----------
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').classList.remove('hidden'); });
+  $('install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').classList.add('hidden'); };
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (location.protocol === 'file:') { $('dl').classList.add('hidden'); }
+  applyLang(); keep.oninput();
+  window.__stak = state; // til test
+})();
+</script>
+</body>
+</html>
