@@ -27,7 +27,12 @@ main{max-width:1100px;margin:0 auto;padding:0 1.2rem 3rem}
 #drop.over{border-color:var(--gold);background:rgba(201,164,74,.06);color:var(--text)}
 #drop strong{color:var(--text)}
 .thumbs{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
-.thumbs figure{margin:0;width:110px;font-size:.72rem;color:var(--dim);text-align:center}
+.thumbs figure{margin:0;width:110px;font-size:.72rem;color:var(--dim);text-align:center;position:relative}
+.thumbs .rm{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border-radius:50%;background:rgba(8,8,15,.8);color:#fff;border:1px solid rgba(255,255,255,.35);font-size:15px;line-height:1}
+.thumbs .rm:hover{background:#b33;border-color:#b33}
+.thumbs .sz{display:block;font-size:.66rem;opacity:.8}
+.expl{font-size:.85rem;color:var(--dim);margin-top:.6rem}
+.expl table{margin-top:.4rem}
 .thumbs img{width:110px;height:82px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem 1.4rem}
 label{display:block;font-size:.9rem;color:var(--dim)}
@@ -75,6 +80,11 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
     <h2 data-da="1. Vælg billeder" data-en="1. Choose images">1. Vælg billeder</h2>
     <div id="drop"><span data-da="<strong>Træk billeder hertil</strong> eller klik for at vælge (PNG eller JPG, 2–30 billeder af samme motiv)" data-en="<strong>Drag images here</strong> or click to choose (PNG or JPG, 2–30 images of the same subject)">…</span></div>
     <input type="file" id="files" accept="image/png,image/jpeg,image/webp,image/tiff" multiple hidden>
+    <div class="row" style="margin-top:.7rem">
+      <button type="button" id="addMore" data-da="+ Tilføj flere billeder" data-en="+ Add more images">+ Tilføj flere billeder</button>
+      <button type="button" id="clearAll" class="hidden" data-da="Fjern alle" data-en="Remove all">Fjern alle</button>
+      <span class="note" data-da="Klik på × på et billede for at fjerne det fra stakningen." data-en="Click × on an image to remove it from the stack.">…</span>
+    </div>
     <div class="thumbs" id="thumbs"></div>
   </section>
 
@@ -94,9 +104,43 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
         <span class="note" data-da="0 = automatisk (Månen 60 %, planeter og stjerner alle)" data-en="0 = automatic (Moon 60 %, planets and stars all)">…</span>
       </label>
       <div>
-        <label class="chk"><input type="checkbox" id="local" checked> <span data-da="Lokal justering (Månen/Solen)" data-en="Local alignment (Moon/Sun)">Lokal justering</span></label>
+        <label><b data-da="Lokal justering" data-en="Local alignment">Lokal justering</b>
+          <select id="local">
+            <option value="auto" data-da="Automatisk (kun Månen/Solen)" data-en="Automatic (Moon/Sun only)">Automatisk (kun Månen/Solen)</option>
+            <option value="on" data-da="Til (også planeter og stjerner)" data-en="On (planets and stars too)">Til</option>
+            <option value="off" data-da="Fra" data-en="Off">Fra</option>
+          </select>
+        </label>
         <label class="chk"><input type="checkbox" id="up" checked> <span data-da="Planeter: forstør 2×" data-en="Planets: upsample 2×">Planeter: forstør 2×</span></label>
       </div>
+      <label><b data-da="Feltstørrelse ved lokal justering" data-en="Tile size for local alignment">Feltstørrelse ved lokal justering</b>
+        <select id="tile">
+          <option value="0" data-da="Automatisk (Månen 64, planeter 32)" data-en="Automatic (Moon 64, planets 32)">Automatisk</option>
+          <option value="32">32 × 32 px</option>
+          <option value="64">64 × 64 px</option>
+          <option value="128">128 × 128 px</option>
+          <option value="256">256 × 256 px</option>
+        </select>
+        <span class="note" id="tileNote"></span>
+      </label>
+    </div>
+    <details class="expl">
+      <summary data-da="Hvad betyder feltstørrelsen?" data-en="What does the tile size do?">Hvad betyder feltstørrelsen?</summary>
+      <div data-da="<p>Ved lokal justering deles billedet i felter, der overlapper med det halve. For hvert felt måles, hvor meget atmosfæren har flyttet netop den del af billedet, og felternes forskydninger glattes ud over ca. 1¼ felt, før billedet rettes.</p>
+<ul><li><b>Små felter (32 px)</b> følger forvrængningen tættere og kan rette uro, der skifter over korte afstande. Men hvert felt rummer færre detaljer, så målingen bliver mere usikker – især i glatte områder som månehavene – og der kan opstå små, falske forskydninger. Det tager også længere tid.</li>
+<li><b>Store felter (128–256 px)</b> giver sikre målinger, men retter kun forvrængning, der varierer over store afstande. Jo større felter, jo mere nærmer det sig almindelig, global justering.</li>
+<li><b>64 px</b> er et godt kompromis for Månen med eVscope 2 (ca. 2 km pr. pixel på Månen, så et felt er ca. 130 km).</li></ul>
+<p>Prøvet på fuldmånen 5. nov. 2025 (de fine detaljer i forhold til den bedste stak):</p>
+<table><tr><th>Felt</th><th>Fine detaljer</th></tr><tr><td>Ingen lokal justering</td><td>82 %</td></tr><tr><td>32 × 32</td><td>96 %</td></tr><tr><td>64 × 64</td><td>99 %</td></tr><tr><td>128 × 128</td><td>97 %</td></tr><tr><td>256 × 256</td><td>92 %</td></tr></table>
+<p>Med god seeing og skarpe billeder kan mindre felter betale sig; med dårlig seeing, svagt lys eller støj vælges større. Ved planeter (forstørret 2×) svarer et felt på 32 px til 16 px i originalbilledet.</p>"
+           data-en="<p>Local alignment divides the image into tiles that overlap by half. For each tile the app measures how far the atmosphere has moved that part of the image, and the tiles’ shifts are smoothed over about 1¼ tiles before the frame is corrected.</p>
+<ul><li><b>Small tiles (32 px)</b> follow the distortion more closely and can correct turbulence that changes over short distances. But each tile holds less detail, so the measurement is less certain – especially in smooth areas such as the lunar maria – and small false shifts can appear. It also takes longer.</li>
+<li><b>Large tiles (128–256 px)</b> give reliable measurements but only correct distortion that varies over large distances. The larger the tiles, the closer it comes to ordinary global alignment.</li>
+<li><b>64 px</b> is a good compromise for the Moon with an eVscope 2 (about 2 km per pixel on the Moon, so a tile is about 130 km).</li></ul>
+<p>Tested on the full Moon of 5 Nov 2025 (fine detail relative to the best stack):</p>
+<table><tr><th>Tile</th><th>Fine detail</th></tr><tr><td>No local alignment</td><td>82 %</td></tr><tr><td>32 × 32</td><td>96 %</td></tr><tr><td>64 × 64</td><td>99 %</td></tr><tr><td>128 × 128</td><td>97 %</td></tr><tr><td>256 × 256</td><td>92 %</td></tr></table>
+<p>With good seeing and sharp frames smaller tiles can pay off; with poor seeing, faint light or noise choose larger ones. For planets (upsampled 2×) a 32 px tile corresponds to 16 px in the original image.</p>">…</div>
+    </details>
     </div>
     <div class="row" style="margin-top:1rem">
       <button type="button" class="primary" id="go" disabled data-da="Stak billederne" data-en="Stack the images">Stak billederne</button>
@@ -134,12 +178,12 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
     <h2 data-da="Sådan virker det" data-en="How it works">Sådan virker det</h2>
     <div data-da="<p><b>Skarphed.</b> Hvert billede får et skarphedstal (variansen af Laplace-filteret på motivet). De uskarpeste sorteres fra, og resten vægtes efter skarphed.</p>
 <p><b>Justering.</b> <i>Månen, Solen og planeter:</i> skiven findes, og skala, drejning og forskydning bestemmes ved fasekorrelation (Fourier-transformation), til sidst med brøkdele af en pixel. <i>Stjernefelter:</i> stjernerne findes, og trekanter af nabostjerner sammenlignes – trekanternes form afhænger ikke af drejning og skala – så billeder fra forskellige nætter kan lægges oven i hinanden.</p>
-<p><b>Lokal justering.</b> Atmosfæren forvrænger forskellige dele af et stort motiv forskelligt. Billedet deles i felter på 64 × 64 pixel; hvert felts forskydning måles, feltet glattes, og billedet rettes felt for felt.</p>
+<p><b>Lokal justering.</b> Atmosfæren forvrænger forskellige dele af et stort motiv forskelligt. Billedet deles i felter (standard 64 × 64 pixel – størrelsen kan vælges under Indstillinger); hvert felts forskydning måles, feltet glattes, og billedet rettes felt for felt.</p>
 <p><b>Stakning.</b> Pixelværdierne beregnes med bikubisk interpolation, lysstyrken tilpasses referencen, og billederne midles. Kanter og Unistellars runde ramme tones blødt ud.</p>
 <p>Metoden er beskrevet og afprøvet på siden <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> og i rapporten <a href='https://mhgfysik.dk/stakning/Maanen-supernovaer-og-stakning.pdf'>Månen, supernovaer og stakning</a>. Bedst til Månen; til planeter og galakser er gevinsten mindre, fordi billederne fra fx Unistellar allerede er stakket og strakt i teleskopet.</p>"
          data-en="<p><b>Sharpness.</b> Each frame gets a sharpness score (the variance of the Laplacian on the subject). The blurriest are rejected and the rest are weighted by sharpness.</p>
 <p><b>Alignment.</b> <i>The Moon, the Sun and planets:</i> the disc is found, and scale, rotation and shift are determined by phase correlation (Fourier transform), finally to a fraction of a pixel. <i>Star fields:</i> the stars are found and triangles of neighbouring stars are compared – a triangle’s shape does not depend on rotation and scale – so images from different nights can be combined.</p>
-<p><b>Local alignment.</b> The atmosphere distorts different parts of a large subject differently. The image is divided into 64 × 64 pixel tiles; each tile’s shift is measured, the field is smoothed and the frame is corrected region by region.</p>
+<p><b>Local alignment.</b> The atmosphere distorts different parts of a large subject differently. The image is divided into tiles (64 × 64 pixels by default – the size can be chosen under Settings); each tile’s shift is measured, the field is smoothed and the frame is corrected region by region.</p>
 <p><b>Stacking.</b> Pixel values are computed by bicubic interpolation, brightness is matched to the reference, and the frames are averaged. Edges and Unistellar’s round frame are feathered.</p>
 <p>The method is described and tested on the page <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> and in the report <a href='https://mhgfysik.dk/stakning/Moon-supernovae-and-stacking.pdf'>The Moon, supernovae and stacking</a>. Best for the Moon; for planets and galaxies the gain is smaller, because images from e.g. a Unistellar are already stacked and stretched in the telescope.</p>">…</div>
     <p class="note" data-da="Tip: Appen kan installeres (knappen øverst, når browseren tilbyder det) eller hentes som én HTML-fil, der virker uden internet – bare åbn filen i Chrome, Edge, Firefox eller Safari. Store billeder (fx 3200 × 2400) kræver en del hukommelse; 10–15 billeder går fint på en almindelig computer." data-en="Tip: The app can be installed (the button at the top, when the browser offers it) or downloaded as one HTML file that works offline – just open the file in Chrome, Edge, Firefox or Safari. Large images (e.g. 3200 × 2400) need a fair amount of memory; 10–15 images are fine on an ordinary computer.">…</p>
@@ -750,7 +794,7 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
     $('lang').textContent = lang === 'da' ? 'English' : 'Dansk';
     document.title = T('Stakke-app · Michael H. Grant', 'Stacking app · Michael H. Grant');
     if (state.res) renderTable();
-    updCount();
+    updCount(); renderThumbs(); tileNote();
   }
   $('lang').onclick = () => { lang = lang === 'da' ? 'en' : 'da'; applyLang(); };
 
@@ -762,29 +806,44 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
   $('files').onchange = e => addFiles(e.target.files);
+  $('addMore').onclick = () => $('files').click();
+  $('clearAll').onclick = () => { state.imgs = []; renderThumbs(); updCount(); };
   async function addFiles(list) {
-    const arr = [...list].filter(f => /image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?)$/i.test(f.name));
+    const arr = [...list].filter(f => /image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+    $('files').value = '';
     if (!arr.length) return;
-    state.files = arr.sort((a, b) => a.name.localeCompare(b.name)); state.imgs = []; state.res = null;
-    $('resultCard').classList.add('hidden');
-    const th = $('thumbs'); th.innerHTML = '';
     status(T('Indlæser billeder …', 'Loading images …'));
-    for (const f of state.files) {
+    let skipped = 0;
+    for (const f of arr) {
+      const key = f.name + '|' + f.size + '|' + f.lastModified;
+      if (state.imgs.some(i => i.key === key)) { skipped++; continue; }
       try {
         const bmp = await createImageBitmap(f);
         const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
         const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
         const id = ctx.getImageData(0, 0, c.width, c.height);
-        state.imgs.push({ w: c.width, h: c.height, d: id.data, name: f.name });
-        const fig = document.createElement('figure'), im = document.createElement('img');
-        im.src = URL.createObjectURL(f); fig.appendChild(im);
-        fig.appendChild(document.createTextNode(f.name.length > 22 ? f.name.slice(0, 10) + '…' + f.name.slice(-10) : f.name));
-        th.appendChild(fig);
+        state.imgs.push({ w: c.width, h: c.height, d: id.data, name: f.name, key, url: URL.createObjectURL(f) });
         bmp.close && bmp.close();
       } catch (e) { console.error(e); status(T('Kunne ikke læse ', 'Could not read ') + f.name); }
     }
-    status('');
+    state.imgs.sort((a, b) => a.name.localeCompare(b.name));
+    renderThumbs();
+    status(skipped ? skipped + T(' billede(r) var allerede med og blev sprunget over', ' image(s) were already included and were skipped') : '');
     updCount();
+  }
+  function renderThumbs() {
+    const th = $('thumbs'); th.innerHTML = '';
+    state.imgs.forEach((img, k) => {
+      const fig = document.createElement('figure'), im = document.createElement('img'), rm = document.createElement('button');
+      im.src = img.url; im.alt = img.name; fig.appendChild(im);
+      rm.type = 'button'; rm.className = 'rm'; rm.textContent = '×'; rm.title = T('Fjern ', 'Remove ') + img.name;
+      rm.onclick = () => { const x = state.imgs.splice(k, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); renderThumbs(); updCount(); };
+      fig.appendChild(rm);
+      fig.appendChild(document.createTextNode(img.name.length > 22 ? img.name.slice(0, 10) + '…' + img.name.slice(-10) : img.name));
+      const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = img.w + ' × ' + img.h; fig.appendChild(sz);
+      th.appendChild(fig);
+    });
+    $('clearAll').classList.toggle('hidden', !state.imgs.length);
   }
   function updCount() {
     const n = state.imgs.length;
@@ -802,11 +861,12 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
     const names = { analyse: T('analyserer', 'analysing'), skarphed: T('måler skarphed', 'measuring sharpness'), justering: T('justerer', 'aligning'), stakning: T('stakker', 'stacking'), 'færdig': T('færdig', 'done') };
     try {
       const mode = $('mode').value;
-      const opts = { mode, local: $('local').checked ? undefined : false, upsample: $('up').checked ? 2 : 1 };
+      const lv = $('local').value, opts = { mode, upsample: $('up').checked ? 2 : 1 };
+      if (lv === 'on') opts.local = true; else if (lv === 'off') opts.local = false;
+      if (+$('tile').value) opts.tile = +$('tile').value;
       if (+keep.value) opts.keepFrac = +keep.value / 100;
-      if (!$('local').checked) opts.local = false;
       const res = await SC.run(state.imgs, opts, () => {}, (p, s) => { $('prog').value = p; status((names[s] || s) + ' … ' + Math.round(p * 100) + ' %'); });
-      if (res.mode !== 'moon' && $('local').checked && opts.local === undefined) {} // lokal kun som standard for Månen
+      res.names = state.imgs.map(i => i.name);
       state.res = res;
       const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
       $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
@@ -826,7 +886,7 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
     let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
     for (const f of r.frames) {
       const info = lang === 'da' ? f.info : f.info.replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('for svag, fravalgt', 'too weak, rejected');
-      h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(state.imgs[f.i].name) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
+      h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(r.names[f.i]) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
     }
     $('ftab').innerHTML = h;
   }
@@ -853,7 +913,7 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   $('tRef').onclick = () => show('ref');
   $('tZoom').onclick = () => { $('viewer').classList.toggle('zoom'); $('tZoom').classList.toggle('on'); };
 
-  function baseName() { const n = state.imgs[state.res.ri].name.replace(/\.[^.]+$/, ''); return n + '-stak-' + state.res.frames.filter(f => f.used).length; }
+  function baseName() { const n = state.res.names[state.res.ri].replace(/\.[^.]+$/, ''); return n + '-stak-' + state.res.frames.filter(f => f.used).length; }
   function saveCanvas(c, name) { c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png'); }
   $('save').onclick = () => { show('stack'); saveCanvas($('cv'), baseName() + '.png'); };
   $('saveCmp').onclick = () => {
@@ -873,7 +933,9 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   $('install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').classList.add('hidden'); };
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('/sw.js').catch(() => {});
   if (location.protocol === 'file:') { $('dl').classList.add('hidden'); }
-  applyLang(); keep.oninput();
+  const tileNote = () => { const t = +$('tile').value; $('tile').disabled = $('local').value === 'off'; $('tileNote').textContent = $('local').value === 'off' ? T('(bruges kun ved lokal justering)', '(used only with local alignment)') : t ? T('Mindre = følger finere uro, men mere usikkert. Større = sikrere, men grovere.', 'Smaller = follows finer turbulence but less certain. Larger = more reliable but coarser.') : ''; };
+  $('tile').onchange = tileNote; $('local').onchange = tileNote;
+  applyLang(); keep.oninput(); tileNote();
   window.__stak = state; // til test
 })();
 </script>
