@@ -32,6 +32,9 @@ main{max-width:1100px;margin:0 auto;padding:0 1.2rem 3rem}
 .thumbs .rm:hover{background:#b33;border-color:#b33}
 .thumbs .sz{display:block;font-size:.66rem;opacity:.8}
 .expl{font-size:.85rem;color:var(--dim);margin-top:.6rem}
+.warn{background:rgba(224,160,60,.12);border:1px solid rgba(224,160,60,.55);border-left:4px solid #e0a03c;border-radius:8px;padding:.6rem .9rem;margin:0 0 .9rem;font-size:.9rem}
+.warn b{color:#f0c070}
+.warn ul{margin:.3rem 0 0;padding-left:1.2rem}
 .expl table{margin-top:.4rem}
 .thumbs img{width:110px;height:82px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem 1.4rem}
@@ -151,6 +154,7 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
 
   <section class="card hidden" id="resultCard">
     <h2 data-da="3. Resultat" data-en="3. Result">3. Resultat</h2>
+    <div id="warn" class="warn hidden"></div>
     <div class="row tabs" style="margin-bottom:.7rem">
       <button type="button" id="tStack" class="on" data-da="Stak" data-en="Stack">Stak</button>
       <button type="button" id="tRef" data-da="Bedste enkeltbillede" data-en="Best single frame">Bedste enkeltbillede</button>
@@ -613,21 +617,43 @@ async function run(imgs, opts, log, progress) {
   // skarphed
   const sh = [];
   for (let i = 0; i < n; i++) { sh.push(sharpness(imgs[i], ans[i], mode)); progress((i + 1) / n * 0.1, 'skarphed'); await tick(); }
-  const shMax = Math.max(...sh);
-  let ri = sh.indexOf(shMax);
+  const warnings = [];
+  // objekter, hvis størrelse afviger meget fra de andres (Måne/planet), regnes som forkerte billeder
+  const odd = new Set();
+  if (mode !== 'stars' && n >= 3) {
+    const areas = ans.filter(a => a.fi.sq === (ans.filter(b => b.fi.sq).length * 2 > n)).map(a => a.area).sort((a, b) => a - b), medA = areas[areas.length >> 1] || 1;
+    const sqMaj = ans.filter(a => a.fi.sq).length * 2 > n;
+    const lo = mode === 'moon' ? 0.2 : 0.5, hi = mode === 'moon' ? 5 : 2;
+    for (let i = 0; i < n; i++) {
+      if (ans[i].fi.sq !== sqMaj) continue; // billeder med en anden ramme (fx Unistellars runde) sammenlignes ikke på areal
+      const q = ans[i].area / Math.max(1, medA); if (q < lo || q > hi) odd.add(i);
+    }
+    if (odd.size) warnings.push({ code: 'odd', n: odd.size });
+  }
+  const okIdx = [...Array(n).keys()].filter(i => !odd.has(i));
+  const shMax = Math.max(...okIdx.map(i => sh[i]));
+  let ri = okIdx.reduce((b, i) => sh[i] > sh[b] ? i : b, okIdx[0]);
   // reference for stjernefelter: billedet med flest stjerner
   let stars = null;
   if (mode === 'stars') {
     stars = []; for (let i = 0; i < n; i++) { stars.push(detectStars(imgs[i], ans[i], 300)); await tick(); }
     ri = 0; for (let i = 1; i < n; i++) if (stars[i].length > stars[ri].length) ri = i;
+    if (stars[ri].length < 8) warnings.push({ code: 'fewstars', n: stars[ri].length });
   }
   if (opts.refIndex != null) ri = opts.refIndex;
   const ref = imgs[ri], anR = ans[ri];
   const keepFrac = opts.keepFrac != null ? opts.keepFrac : (mode === 'moon' ? 0.6 : 1);
-  const order = sh.map((v, i) => i).sort((a, b) => sh[b] - sh[a]);
-  const nKeep = Math.max(1, Math.round(keepFrac * n)), keepSet = new Set(order.slice(0, nKeep).filter(i => sh[i] / shMax >= 0.5 || mode === 'stars'));
+  const order = okIdx.slice().sort((a, b) => sh[b] - sh[a]);
+  const nKeep = Math.max(1, Math.round(keepFrac * okIdx.length)), keepSet = new Set(order.slice(0, nKeep).filter(i => sh[i] / shMax >= 0.5 || mode === 'stars'));
   const frames = [];
-  for (let i = 0; i < n; i++) frames.push({ i, sharp: sh[i] / shMax, used: opts.include ? (opts.include.includes(i) || i === ri) : (keepSet.has(i) || i === ri), T: null, info: '' });
+  for (let i = 0; i < n; i++) {
+    const f = { i, sharp: sh[i] / shMax, used: opts.include ? (opts.include.includes(i) || i === ri) : (keepSet.has(i) || i === ri), T: null, info: '' };
+    if (odd.has(i) && i !== ri) { f.used = false; f.odd = true; f.info = 'motivet har en anden størrelse end i de andre billeder – fravalgt'; }
+    else if (!f.used) f.info = 'fravalgt';
+    frames.push(f);
+  }
+  if (mode === 'planet' && anR.rmax < 12) warnings.push({ code: 'small', r: Math.round(anR.rmax) });
+  if (mode !== 'stars') { const lowSharp = frames.filter(f => !f.used && !f.odd).length; if (lowSharp && lowSharp >= Math.ceil(n / 2) && keepFrac >= 0.99) warnings.push({ code: 'blurry', n: lowSharp }); }
   // output-gitter
   let u = 1, ox = 0, oy = 0, W = ref.w, H = ref.h;
   if (mode === 'planet') {
@@ -637,14 +663,14 @@ async function run(imgs, opts, log, progress) {
   log('output', W + '×' + H, 'u', u);
   // global justering
   for (const fr of frames) {
-    if (!fr.used) { fr.info = 'fravalgt'; continue; }
+    if (!fr.used) continue;
     const img = imgs[fr.i], an = ans[fr.i];
     if (fr.i === ri) { fr.T = { a: 1, b: 0, tx: 0, ty: 0 }; fr.info = 'reference'; continue; }
     if (mode === 'stars') {
       const m = matchStars(stars[ri].slice(0, 60), stars[fr.i].slice(0, 60));
       let m2 = m && matchStars(stars[ri], stars[fr.i]);
       const mm = (m2 && m2.n >= (m ? m.n : 0)) ? m2 : m;
-      if (!mm) { fr.used = false; fr.info = 'ingen stjernematch'; continue; }
+      if (!mm) { fr.used = false; fr.align = false; fr.info = 'ingen stjernematch'; continue; }
       // finpudsning med alle stjerner
       fr.T = mm.T; fr.info = mm.n + ' stjerner, rest ' + mm.res.toFixed(2) + ' px, drejning ' + (Math.atan2(mm.T.b, mm.T.a) * 180 / Math.PI).toFixed(1) + '°';
     } else {
@@ -660,7 +686,7 @@ async function run(imgs, opts, log, progress) {
         r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k, N, 3);
       }
       fr.T = r.T; fr.info = 'drejning ' + g.rot.toFixed(2) + '°, skala ' + g.scale.toFixed(3) + ', korrelation ' + r.peak.toFixed(2);
-      if (r.peak < 0.02) { fr.used = false; fr.info += ' – for svag, fravalgt'; }
+      if (r.peak < 0.02) { fr.used = false; fr.align = false; fr.T = null; fr.info += ' – for svag, fravalgt'; }
     }
     log('frame', fr.i, fr.info);
     progress(0.1 + 0.3 * (fr.i + 1) / n, 'justering'); await tick();
@@ -762,7 +788,11 @@ async function run(imgs, opts, log, progress) {
     else for (let c = 0; c < 3; c++) out[k * 3 + c] = refOut[k * 3 + c];
   }
   progress(1, 'færdig');
-  return { mode, W, H, u, out, ref: refOut, frames, ri };
+  const nUsed = frames.filter(f => f.used).length;
+  if (nUsed < 2) warnings.push({ code: 'single' });
+  const failed = frames.filter(f => !f.used && f.T === null && f.align === false).length;
+  if (failed) warnings.push({ code: 'noalign', n: failed });
+  return { mode, W, H, u, out, ref: refOut, frames, ri, warnings };
 }
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // skærpning: to-skala unsharp mask på RGB-float
@@ -793,7 +823,7 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
     document.querySelectorAll('[data-da]').forEach(el => { el.innerHTML = el.getAttribute('data-' + lang); });
     $('lang').textContent = lang === 'da' ? 'English' : 'Dansk';
     document.title = T('Stakke-app · Michael H. Grant', 'Stacking app · Michael H. Grant');
-    if (state.res) renderTable();
+    if (state.res) { renderTable(); renderWarn(); }
     updCount(); renderThumbs(); tileNote();
   }
   $('lang').onclick = () => { lang = lang === 'da' ? 'en' : 'da'; applyLang(); };
@@ -867,6 +897,7 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
       if (+keep.value) opts.keepFrac = +keep.value / 100;
       const res = await SC.run(state.imgs, opts, () => {}, (p, s) => { $('prog').value = p; status((names[s] || s) + ' … ' + Math.round(p * 100) + ' %'); });
       res.names = state.imgs.map(i => i.name);
+      res.times = res.names.map(parseTime);
       state.res = res;
       const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
       $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
@@ -874,19 +905,54 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
       status(T('Færdig på ', 'Done in ') + ((performance.now() - t0) / 1000).toFixed(1) + ' s · ' + T('motiv: ', 'subject: ') + modeName(res.mode) + ' · ' + used + T(' af ', ' of ') + res.frames.length + T(' billeder brugt', ' frames used'));
       $('resultCard').classList.remove('hidden');
       $('dims').textContent = res.W + ' × ' + res.H + ' px' + (u > 1 ? T(' (forstørret ', ' (upsampled ') + u + '×)' : '');
-      renderTable(); resharpen(); show('stack');
+      renderTable(); renderWarn(); resharpen(); show('stack');
       $('resultCard').scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
       console.error(e); status(T('Fejl: ', 'Error: ') + e.message);
     } finally { btn.disabled = false; $('prog').classList.add('hidden'); }
   };
   const modeName = m => ({ moon: T('Månen/Solen', 'Moon/Sun'), planet: T('planet', 'planet'), stars: T('stjernefelt', 'star field') })[m] || m;
+  // tidspunkt fra filnavnet, fx eVscope2-20260221-193346 eller IMG_20240514_225931
+  function parseTime(name) {
+    const m = name.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]?(\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})/);
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    return isNaN(d) || +m[2] > 12 || +m[4] > 23 ? null : d;
+  }
+  const fmtMin = m => m < 90 ? Math.round(m) + ' min' : (m / 60).toFixed(1).replace('.', lang === 'da' ? ',' : '.') + (lang === 'da' ? ' timer' : ' hours');
+  function renderWarn() {
+    const r = state.res; if (!r) return;
+    const W = [];
+    const nUsed = r.frames.filter(f => f.used).length;
+    for (const w of r.warnings || []) {
+      if (w.code === 'single') W.push(T('<b>Kun ét billede blev brugt.</b> Resultatet er derfor bare et skærpet enkeltbillede, ikke en stak. Tjek, at alle billeder viser det samme motiv fra samme aften, og fjern dem, der ikke passer.', '<b>Only one frame was used.</b> The result is therefore just a sharpened single frame, not a stack. Check that all images show the same subject from the same evening, and remove those that do not fit.'));
+      if (w.code === 'odd') W.push(T('<b>' + w.n + ' billede(r) passer ikke med de andre:</b> motivet har en helt anden størrelse. De er sorteret fra (se tabellen). Måske er det et andet motiv, en anden forstørrelse eller et billede uden planeten.', '<b>' + w.n + ' image(s) do not match the others:</b> the subject has a very different size. They were rejected (see the table). Perhaps a different subject, a different magnification or a frame without the planet.'));
+      if (w.code === 'small') W.push(T('<b>Planeten er meget lille</b> (ca. ' + (2 * w.r) + ' pixel i diameter). Måske har appen fundet en stjerne, en måne eller støj i stedet for planeten. Vælg evt. motivet »Planet« eller »Stjernefelt« selv.', '<b>The planet is very small</b> (about ' + (2 * w.r) + ' pixels across). The app may have found a star, a moon or noise instead of the planet. Try choosing the subject yourself.'));
+      if (w.code === 'blurry') W.push(T('<b>' + w.n + ' billeder blev sorteret fra som for uskarpe</b> (under halvt så skarpe som det bedste). Sæt »Behold de skarpeste« op, hvis du vil have dem med alligevel.', '<b>' + w.n + ' frames were rejected as too blurred</b> (less than half as sharp as the best). Raise “Keep the sharpest” if you want them included anyway.'));
+      if (w.code === 'noalign') W.push(T('<b>' + w.n + ' billede(r) kunne ikke justeres</b> til referencen og er udeladt.', '<b>' + w.n + ' frame(s) could not be aligned</b> to the reference and were left out.'));
+      if (w.code === 'fewstars') W.push(T('<b>Der blev kun fundet ' + w.n + ' stjerner.</b> Justeringen af stjernefelter kræver flere; prøv motivet »Månen eller Solen« eller »Planet«, hvis billedet viser en skive.', '<b>Only ' + w.n + ' stars were found.</b> Star-field alignment needs more; try the Moon/Sun or Planet subject if the image shows a disc.'));
+    }
+    // tidsspænd (fra filnavnene)
+    if (r.mode !== 'stars') {
+      const ts = r.frames.map(f => r.times[f.i]).filter(Boolean);
+      if (ts.length >= 2) {
+        const t0 = Math.min(...ts), t1 = Math.max(...ts), span = (t1 - t0) / 60000;
+        const days = new Set(ts.map(t => new Date(t - 12 * 3600e3).toDateString())).size; // nat = kl. 12–12
+        const lim = r.mode === 'planet' ? 10 : 60;
+        if (days > 1) W.push(T('<b>Billederne er fra ' + days + ' forskellige nætter.</b> Månen og planeterne ændrer sig fra nat til nat (belysning, rotation, afstand), så de kan ikke stakkes sammen. Stak hver nat for sig.', '<b>The images are from ' + days + ' different nights.</b> The Moon and planets change from night to night (lighting, rotation, distance), so they cannot be stacked together. Stack each night separately.'));
+        else if (span > lim) W.push(T('<b>Billederne spænder over ' + fmtMin(span) + '.</b> ' + (r.mode === 'planet' ? 'Planeterne drejer hurtigt – Jupiter ca. 6° på 10 minutter, Mars ca. 2,5° – så detaljer på overfladen udtværes, når billederne ligger mere end ca. 10 minutter fra hinanden. Brug helst billeder taget inden for få minutter.' : 'Over mere end en time flytter skyggerne langs skyggegrænsen sig synligt. Brug helst billeder taget inden for en halv time.'), '<b>The images span ' + fmtMin(span) + '.</b> ' + (r.mode === 'planet' ? 'The planets rotate quickly – Jupiter about 6° in 10 minutes, Mars about 2.5° – so surface detail is smeared when frames are more than about 10 minutes apart. Preferably use frames taken within a few minutes.' : 'Over more than an hour the shadows along the terminator move visibly. Preferably use frames taken within half an hour.')));
+      }
+    }
+    const box = $('warn');
+    box.innerHTML = W.length ? (W.length === 1 ? W[0] : '<ul><li>' + W.join('</li><li>') + '</li></ul>') : '';
+    box.classList.toggle('hidden', !W.length);
+  }
   function renderTable() {
     const r = state.res; if (!r) return;
-    let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
+    let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Tid', 'Time') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
     for (const f of r.frames) {
-      const info = lang === 'da' ? f.info : f.info.replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('for svag, fravalgt', 'too weak, rejected');
-      h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(r.names[f.i]) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
+      const info = lang === 'da' ? f.info : f.info.replace('motivet har en anden størrelse end i de andre billeder – fravalgt', 'subject has a different size from the other frames – rejected').replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('for svag, fravalgt', 'too weak, rejected');
+      h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(r.names[f.i]) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + (r.times && r.times[f.i] ? r.times[f.i].toTimeString().slice(0, 8) : '–') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
     }
     $('ftab').innerHTML = h;
   }
