@@ -121,7 +121,7 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
           <select id="vframes"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="300">300</option></select>
         </label>
         <label class="chk"><input type="checkbox" id="vcrop" checked> <span data-da="Video: beskær omkring planeten" data-en="Video: crop around the planet">Video: beskær omkring planeten</span></label>
-        <span class="note" data-da="Gælder videoer, der tilføjes herefter." data-en="Applies to videos added from now on.">…</span>
+        <span class="note" data-da="Ændres tallet, hentes billederne fra de valgte videoer igen." data-en="Changing the number re-reads the frames from the chosen videos.">…</span>
       </div>
       <label><b data-da="Feltstørrelse ved lokal justering" data-en="Tile size for local alignment">Feltstørrelse ved lokal justering</b>
         <select id="tile">
@@ -869,7 +869,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
   $('files').onchange = e => addFiles(e.target.files);
   $('addMore').onclick = () => $('files').click();
-  $('clearAll').onclick = () => { state.imgs = []; renderThumbs(); updCount(); };
+  $('clearAll').onclick = () => { state.vfiles = {}; state.imgs = []; renderThumbs(); updCount(); };
   const isVideo = f => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv|ogv|avi|ser)$/i.test(f.name);
   const isFits = f => /\.(fits?|fts)$/i.test(f.name);
   const isImage = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?|bmp|gif|avif)$/i.test(f.name);
@@ -885,7 +885,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
       if (state.imgs.some(i => i.key === key || i.group === key)) { skipped++; continue; }
       status(T('Indlæser ', 'Loading ') + f.name + ' …');
       try {
-        if (isVideo(f)) { const n = await loadVideo(f, key); msgs.push(f.name + ': ' + n + T(' billeder', ' frames')); }
+        if (isVideo(f)) { state.vfiles = state.vfiles || {}; state.vfiles[key] = f; const n = await loadVideo(f, key); msgs.push(videoMsg(f, key, n)); }
         else if (isFits(f)) state.imgs.push(await loadFits(f, key));
         else {
           const bmp = await createImageBitmap(f);
@@ -1016,7 +1016,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
       if (!crop) d = all;
       else { d = new (all.constructor)(cw * ch * 4); for (let y = 0; y < ch; y++) d.set(all.subarray(((y + y0) * W + x0) * 4, ((y + y0) * W + x0 + cw) * 4), y * cw * 4); }
       if (!firstUrl) firstUrl = thumbFromFloat(d, cw, ch, false);
-      state.imgs.push({ w: cw, h: ch, d, name: f.name + ' #' + String(idx + 1).padStart(4, '0'), key: key + '#' + idx, group: key, groupName: f.name, seq: i, url: firstUrl, tag: src.label, vinfo: { N, total: src.n, W, H, crop, cw } });
+      state.imgs.push({ w: cw, h: ch, d, name: f.name + ' #' + String(idx + 1).padStart(4, '0'), key: key + '#' + idx, group: key, groupName: f.name, seq: i, url: firstUrl, tag: src.label, vinfo: { N, total: src.n, exact: !!src.exact, W, H, crop, cw } });
       added++;
       if (i % 10 === 9) { status(f.name + ': ' + (i + 1) + ' / ' + N + T(' billeder', ' frames')); await new Promise(r => setTimeout(r, 0)); }
     }
@@ -1080,7 +1080,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
     if (!isJpeg && !(comp === 'RGB' && [8, 24, 32].includes(fmt.bits)) && !isGrey) throw new Error('codec ' + comp);
     const stride = isGrey && comp !== 'RGB' ? W : Math.ceil(W * fmt.bits / 32) * 4;
     const c = isJpeg ? document.createElement('canvas') : null; if (c) { c.width = W; c.height = H; }
-    return { n: frames.length, W, H, label: 'AVI ' + (isJpeg ? 'MJPEG' : isGrey ? T('grå', 'grey') : fmt.bits + ' bit'),
+    return { n: frames.length, exact: true, W, H, label: 'AVI ' + (isJpeg ? 'MJPEG' : isGrey ? T('grå', 'grey') : fmt.bits + ' bit'),
       frame: async i => {
         const fr = frames[i], b = await readBytes(f, fr.off, fr.size);
         if (isJpeg) { const bmp = await createImageBitmap(new Blob([b], { type: 'image/jpeg' })); const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0); bmp.close && bmp.close(); return { data: ctx.getImageData(0, 0, W, H).data, w: W, h: H }; }
@@ -1108,7 +1108,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
     const bayer = { 8: 'RGGB', 9: 'GRBG', 10: 'GBRG', 11: 'BGGR' }[colorId] || null;
     let littleEnd = null, scale = 1;
     const label = 'SER ' + (bayer ? 'Bayer ' + bayer : planes === 3 ? 'RGB' : T('sort-hvid', 'mono')) + ' · ' + depth + ' bit';
-    return { n, W, H, label,
+    return { n, exact: true, W, H, label,
       frame: async i => {
         const b = await readBytes(f, 178 + i * fsz, fsz), v = new DataView(b.buffer), np = W * H * planes;
         let a = new Float32Array(np);
@@ -1132,6 +1132,27 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
         return { data: d, w: W, h: H };
       } };
   }
+  function videoMsg(f, key, n) {
+    const m = state.imgs.find(i => i.group === key), v = m && m.vinfo;
+    let t = f.name + ': ' + n + T(' billeder', ' frames');
+    if (v && v.exact && n < +$('vframes').value && n >= v.total) t += T(' (alle videoens billeder)', ' (all frames in the video)');
+    else if (v && !v.exact && n < v.N) t += T(' (videoen har ikke flere forskellige billeder)', ' (the video has no more distinct frames)');
+    else if (v && n < +$('vframes').value) t += T(' (begrænset af hukommelsen)', ' (limited by memory)');
+    return t;
+  }
+  async function reloadVideos() {
+    const keys = Object.keys(state.vfiles || {}); if (!keys.length) return;
+    state.loading = true; $('go').disabled = true; const msgs = [];
+    for (const key of keys) {
+      const f = state.vfiles[key]; state.imgs = state.imgs.filter(i => i.group !== key);
+      status(T('Henter billeder fra ', 'Reading frames from ') + f.name + ' …');
+      try { const n = await loadVideo(f, key); msgs.push(videoMsg(f, key, n)); } catch (e) { msgs.push(T('Kunne ikke læse ', 'Could not read ') + f.name); }
+      renderThumbs(); updCount();
+    }
+    state.imgs.sort((a, b) => (a.group || a.name).localeCompare(b.group || b.name) || (a.seq || 0) - (b.seq || 0));
+    state.loading = false; renderThumbs(); updCount(); status(msgs.join(' · '));
+  }
+  $('vframes').onchange = reloadVideos; $('vcrop').onchange = reloadVideos;
   async function loadVideo(f, key) {
     let src;
     if (/\.ser$/i.test(f.name)) src = await serSource(f);
@@ -1159,14 +1180,14 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
       const label = img.group ? img.groupName : img.name;
       rm.title = T('Fjern ', 'Remove ') + label;
       rm.onclick = () => {
-        if (img.group) state.imgs = state.imgs.filter(i => i.group !== img.group);
+        if (img.group) { state.imgs = state.imgs.filter(i => i.group !== img.group); if (state.vfiles) delete state.vfiles[img.group]; }
         else { const x = state.imgs.splice(state.imgs.indexOf(img), 1)[0]; if (x && x.url && x.url.startsWith('blob:')) URL.revokeObjectURL(x.url); }
         renderThumbs(); updCount();
       };
       fig.appendChild(rm);
       fig.appendChild(document.createTextNode((img.group ? '▶ ' : '') + (label.length > 22 ? label.slice(0, 10) + '…' + label.slice(-10) : label)));
       const sz = document.createElement('span'); sz.className = 'sz';
-      sz.textContent = img.group ? members.length + T(' billeder', ' frames') + ' · ' + img.w + ' × ' + img.h + (img.vinfo && img.vinfo.crop ? T(' (beskåret)', ' (cropped)') : '') : img.w + ' × ' + img.h + (img.tag ? ' · ' + img.tag : '');
+      sz.textContent = img.group ? members.length + (img.vinfo && img.vinfo.total && img.vinfo.exact ? T(' af ', ' of ') + img.vinfo.total : '') + T(' billeder', ' frames') + ' · ' + img.w + ' × ' + img.h + (img.vinfo && img.vinfo.crop ? T(' (beskåret)', ' (cropped)') : '') : img.w + ' × ' + img.h + (img.tag ? ' · ' + img.tag : '');
       fig.appendChild(sz);
       th.appendChild(fig);
     });
