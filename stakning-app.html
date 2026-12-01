@@ -560,7 +560,7 @@ function alignDisc(ref, anR, img, anF, N, k, maxRotDeg, wideScale, planet) {
   let score = planet ? mk(N, k) : mk(N / 2, k * 2), best = null;
   const upd = r => { if (!best || r.pc.peak > best.pc.peak) best = r; };
   // 1) skala (arealet kan være skævt, fx når Unistellar-rammen skærer skiven)
-  const mR = wideScale ? 30 : planet ? 0 : 6, stR = wideScale ? 0.02 : 0.01;
+  const mR = wideScale ? 30 : planet ? 0 : 10, stR = wideScale ? 0.02 : 0.02; // ±20 %: arealet kan være skævt, når mørke områder (månehave) falder under tærsklen
   for (let m = -mR; m <= mR; m++) upd(score(s0 * Math.pow(1 + stR, m), 0));
   // 2) drejning
   const rs = planet ? 0.5 : 1, b0 = best;
@@ -1197,7 +1197,9 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
       res.names = state.imgs.map(i => i.name);
       res.times = res.names.map(parseTime);
       res.linear = state.imgs.some(i => i.linear);
-      $('st').value = res.linear ? 6 : 0;
+      // lineære data: kraftig strækning; mørke resultater (fx svage videoer): let strækning, der sætter sort- og hvidpunkt
+      let p998 = 0; { const t = []; for (let i = 0; i < res.out.length; i += 3 * 11) t.push((res.out[i] + res.out[i + 1] + res.out[i + 2]) / 3); t.sort((a, b) => a - b); p998 = t[Math.floor(t.length * 0.998)] || 0; }
+      $('st').value = res.linear ? 6 : p998 < 150 ? 0.5 : 0;
       state.res = res;
       const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
       $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
@@ -1226,7 +1228,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
     const nUsed = r.frames.filter(f => f.used).length;
     for (const w of r.warnings || []) {
       if (w.code === 'single') W.push(T('<b>Kun ét billede blev brugt.</b> Resultatet er derfor bare et skærpet enkeltbillede, ikke en stak. Tjek, at alle billeder viser det samme motiv fra samme aften, og fjern dem, der ikke passer.', '<b>Only one frame was used.</b> The result is therefore just a sharpened single frame, not a stack. Check that all images show the same subject from the same evening, and remove those that do not fit.'));
-      if (w.code === 'odd') W.push(T('<b>' + w.n + ' billede(r) passer ikke med de andre:</b> motivet har en helt anden størrelse. De er sorteret fra (se tabellen). Måske er det et andet motiv, en anden forstørrelse eller et billede uden planeten.', '<b>' + w.n + ' image(s) do not match the others:</b> the subject has a very different size. They were rejected (see the table). Perhaps a different subject, a different magnification or a frame without the planet.'));
+      if (w.code === 'odd') W.push(T('<b>' + w.n + ' billede(r) passer ikke med de andre:</b> motivet har en helt anden størrelse. De er sorteret fra (se tabellen). Måske er planeten delvis uden for billedet, eller det er et andet motiv, en anden forstørrelse eller et billede uden planeten.', '<b>' + w.n + ' image(s) do not match the others:</b> the subject has a very different size. They were rejected (see the table). Perhaps the planet is partly outside the frame, or it is a different subject, a different magnification or a frame without the planet.'));
       if (w.code === 'small') W.push(T('<b>Planeten er meget lille</b> (ca. ' + (2 * w.r) + ' pixel i diameter). Måske har appen fundet en stjerne, en måne eller støj i stedet for planeten. Vælg evt. motivet »Planet« eller »Stjernefelt« selv.', '<b>The planet is very small</b> (about ' + (2 * w.r) + ' pixels across). The app may have found a star, a moon or noise instead of the planet. Try choosing the subject yourself.'));
       if (w.code === 'blurry') W.push(T('<b>' + w.n + ' billeder blev sorteret fra som for uskarpe</b> (under halvt så skarpe som det bedste). Sæt »Behold de skarpeste« op, hvis du vil have dem med alligevel.', '<b>' + w.n + ' frames were rejected as too blurred</b> (less than half as sharp as the best). Raise “Keep the sharpest” if you want them included anyway.'));
       if (w.code === 'noalign') W.push(T('<b>' + w.n + ' billede(r) kunne ikke justeres</b> til referencen og er udeladt.', '<b>' + w.n + ' frame(s) could not be aligned</b> to the reference and were left out.'));
@@ -1263,11 +1265,13 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
   function lbl() { $('stv').textContent = +$('st').value ? $('st').value : T('ingen', 'none'); $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; }
   function stretchArr(src) {
     const s = +$('st').value; if (!s) return src;
-    const k = Math.pow(2, s * 0.8), den = Math.asinh(k), g = [];
-    for (let i = 0; i < src.length; i += 3 * 7) g.push((src[i] + src[i + 1] + src[i + 2]) / 3);
-    g.sort((a, b) => a - b);
-    const bp = g[Math.floor(g.length * (state.res.mode === 'stars' ? 0.25 : 0.02))], top = g[Math.floor(g.length * 0.9995)] || 255, sc = 1 / Math.max(1e-6, top - bp), o = new Float32Array(src.length);
-    for (let i = 0; i < src.length; i++) { const x = Math.max(0, (src[i] - bp) * sc); o[i] = 255 * Math.asinh(k * x) / den; }
+    const k = Math.pow(2, s * 0.8), den = Math.asinh(k), o = new Float32Array(src.length);
+    const q = state.res.mode === 'moon' ? 0.02 : 0.25;
+    // sortpunkt pr. farvekanal (neutraliserer en farvet baggrund), fælles hvidpunkt
+    const bp = [0, 1, 2].map(c => { const t = []; for (let i = c; i < src.length; i += 3 * 7) if (src[i] > 0) t.push(src[i]); t.sort((a, b) => a - b); return t.length ? t[Math.floor(t.length * q)] : 0; });
+    const g = []; for (let i = 0; i < src.length; i += 3 * 7) g.push(Math.max(src[i] - bp[0], src[i + 1] - bp[1], src[i + 2] - bp[2])); g.sort((a, b) => a - b);
+    const top = Math.max(1e-6, g[Math.floor(g.length * 0.9995)] || 255), sc = 1 / top;
+    for (let i = 0; i < src.length; i++) { const x = Math.max(0, (src[i] - bp[i % 3]) * sc); o[i] = 255 * Math.asinh(k * x) / den; }
     return o;
   }
   function sharpArr(src) { const r = state.res, u = r.u; src = stretchArr(src); return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value); }
