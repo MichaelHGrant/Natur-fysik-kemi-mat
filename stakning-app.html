@@ -81,8 +81,8 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
 
   <section class="card">
     <h2 data-da="1. Vælg billeder" data-en="1. Choose images">1. Vælg billeder</h2>
-    <div id="drop"><span data-da="<strong>Træk billeder hertil</strong> eller klik for at vælge (PNG eller JPG, 2–30 billeder af samme motiv)" data-en="<strong>Drag images here</strong> or click to choose (PNG or JPG, 2–30 images of the same subject)">…</span></div>
-    <input type="file" id="files" accept="image/png,image/jpeg,image/webp,image/tiff" multiple hidden>
+    <div id="drop"><span data-da="<strong>Træk billeder hertil</strong> eller klik for at vælge – PNG, JPG, FITS eller video (MP4, WebM, MOV) af samme motiv" data-en="<strong>Drag images here</strong> or click to choose – PNG, JPG, FITS or video (MP4, WebM, MOV) of the same subject">…</span></div>
+    <input type="file" id="files" accept="image/*,video/*,.fits,.fit,.fts,.mp4,.webm,.mov,.m4v,.mkv" multiple hidden>
     <div class="row" style="margin-top:.7rem">
       <button type="button" id="addMore" data-da="+ Tilføj flere billeder" data-en="+ Add more images">+ Tilføj flere billeder</button>
       <button type="button" id="clearAll" class="hidden" data-da="Fjern alle" data-en="Remove all">Fjern alle</button>
@@ -104,7 +104,7 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
       </label>
       <label><b data-da="Behold de skarpeste" data-en="Keep the sharpest">Behold de skarpeste</b>: <span id="keepv">auto</span>
         <input type="range" id="keep" min="0" max="100" step="5" value="0">
-        <span class="note" data-da="0 = automatisk (Månen 60 %, planeter og stjerner alle)" data-en="0 = automatic (Moon 60 %, planets and stars all)">…</span>
+        <span class="note" data-da="0 = automatisk (Månen 60 %, planeter og stjerner alle; over 20 billeder af Månen eller en planet, fx fra video: de 25 % skarpeste)" data-en="0 = automatic (Moon 60 %, planets and stars all; over 20 frames of the Moon or a planet, e.g. from video: the sharpest 25 %)">…</span>
       </label>
       <div>
         <label><b data-da="Lokal justering" data-en="Local alignment">Lokal justering</b>
@@ -115,6 +115,13 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
           </select>
         </label>
         <label class="chk"><input type="checkbox" id="up" checked> <span data-da="Planeter: forstør 2×" data-en="Planets: upsample 2×">Planeter: forstør 2×</span></label>
+      </div>
+      <div>
+        <label><b data-da="Billeder pr. video" data-en="Frames per video">Billeder pr. video</b>
+          <select id="vframes"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="300">300</option></select>
+        </label>
+        <label class="chk"><input type="checkbox" id="vcrop" checked> <span data-da="Video: beskær omkring planeten" data-en="Video: crop around the planet">Video: beskær omkring planeten</span></label>
+        <span class="note" data-da="Gælder videoer, der tilføjes herefter." data-en="Applies to videos added from now on.">…</span>
       </div>
       <label><b data-da="Feltstørrelse ved lokal justering" data-en="Tile size for local alignment">Feltstørrelse ved lokal justering</b>
         <select id="tile">
@@ -167,10 +174,13 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
       <label><b data-da="Radius, fine detaljer (px)" data-en="Radius, fine detail (px)">Radius, fine detaljer (px)</b>: <span id="s1v"></span><input type="range" id="s1" min="0.5" max="3" step="0.1"></label>
       <label><b data-da="Skærpning, grovere strukturer" data-en="Sharpening, coarser structure">Skærpning, grovere strukturer</b>: <span id="a2v"></span><input type="range" id="a2" min="0" max="2" step="0.1"></label>
       <label><b data-da="Radius, grovere strukturer (px)" data-en="Radius, coarser structure (px)">Radius, grovere strukturer (px)</b>: <span id="s2v"></span><input type="range" id="s2" min="1" max="8" step="0.5"></label>
+      <label><b data-da="Strækning (til FITS og andre lineære data)" data-en="Stretch (for FITS and other linear data)">Strækning (til FITS og andre lineære data)</b>: <span id="stv"></span><input type="range" id="st" min="0" max="10" step="0.5" value="0">
+        <span class="note" data-da="0 = ingen. Lyser de svage dele op uden at brænde de lyse ud (asinh)." data-en="0 = none. Brightens the faint parts without burning out the bright ones (asinh).">…</span></label>
     </div>
     <div class="row" style="margin-top:1rem">
       <button type="button" class="primary" id="save" data-da="Download stakken (PNG)" data-en="Download the stack (PNG)">Download stakken (PNG)</button>
       <button type="button" id="saveCmp" data-da="Download før/efter (PNG)" data-en="Download before/after (PNG)">Download før/efter (PNG)</button>
+      <button type="button" id="saveFits" data-da="Download stakken (FITS, 32-bit, ubehandlet)" data-en="Download the stack (FITS, 32-bit, unprocessed)">Download stakken (FITS)</button>
     </div>
     <details style="margin-top:1rem" open>
       <summary data-da="Billederne" data-en="The frames">Billederne</summary>
@@ -184,11 +194,15 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
 <p><b>Justering.</b> <i>Månen, Solen og planeter:</i> skiven findes, og skala, drejning og forskydning bestemmes ved fasekorrelation (Fourier-transformation), til sidst med brøkdele af en pixel. <i>Stjernefelter:</i> stjernerne findes, og trekanter af nabostjerner sammenlignes – trekanternes form afhænger ikke af drejning og skala – så billeder fra forskellige nætter kan lægges oven i hinanden.</p>
 <p><b>Lokal justering.</b> Atmosfæren forvrænger forskellige dele af et stort motiv forskelligt. Billedet deles i felter (standard 64 × 64 pixel – størrelsen kan vælges under Indstillinger); hvert felts forskydning måles, feltet glattes, og billedet rettes felt for felt.</p>
 <p><b>Stakning.</b> Pixelværdierne beregnes med bikubisk interpolation, lysstyrken tilpasses referencen, og billederne midles. Kanter og Unistellars runde ramme tones blødt ud.</p>
+<p><b>Video.</b> Fra en video hentes et antal billeder jævnt fordelt over hele optagelsen. Ved planeter beskæres hvert billede omkring planeten, så der er plads til mange. Med over 20 billeder bruges som standard kun de 25 % skarpeste – »lucky imaging«, hvor man udnytter de øjeblikke, hvor luften er rolig. Browseren kan læse MP4 (H.264), WebM og som regel MOV; AVI og SER fra planetkameraer skal først konverteres, fx til MP4.</p>
+<p><b>FITS.</b> FITS-filer (8, 16 og 32 bit samt kommatal) læses direkte, også farvebilleder i tre planer og råbilleder fra farvesensorer med Bayer-mønster (nøgleordet BAYERPAT), som omsættes til farve. Data er lineære, så brug skyderen »Strækning« for at se de svage dele. Stakken kan gemmes som 32-bit FITS uden strækning og skærpning til videre behandling i fx Siril.</p>
 <p>Metoden er beskrevet og afprøvet på siden <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> og i rapporten <a href='https://mhgfysik.dk/stakning/Maanen-supernovaer-og-stakning.pdf'>Månen, supernovaer og stakning</a>. Bedst til Månen; til planeter og galakser er gevinsten mindre, fordi billederne fra fx Unistellar allerede er stakket og strakt i teleskopet.</p>"
          data-en="<p><b>Sharpness.</b> Each frame gets a sharpness score (the variance of the Laplacian on the subject). The blurriest are rejected and the rest are weighted by sharpness.</p>
 <p><b>Alignment.</b> <i>The Moon, the Sun and planets:</i> the disc is found, and scale, rotation and shift are determined by phase correlation (Fourier transform), finally to a fraction of a pixel. <i>Star fields:</i> the stars are found and triangles of neighbouring stars are compared – a triangle’s shape does not depend on rotation and scale – so images from different nights can be combined.</p>
 <p><b>Local alignment.</b> The atmosphere distorts different parts of a large subject differently. The image is divided into tiles (64 × 64 pixels by default – the size can be chosen under Settings); each tile’s shift is measured, the field is smoothed and the frame is corrected region by region.</p>
 <p><b>Stacking.</b> Pixel values are computed by bicubic interpolation, brightness is matched to the reference, and the frames are averaged. Edges and Unistellar’s round frame are feathered.</p>
+<p><b>Video.</b> A number of frames are taken evenly spread over the whole recording. For planets each frame is cropped around the planet, leaving room for many. With more than 20 frames only the sharpest 25 % are used by default – “lucky imaging”, which exploits the moments when the air is steady. Browsers read MP4 (H.264), WebM and usually MOV; AVI and SER files from planetary cameras must first be converted, e.g. to MP4.</p>
+<p><b>FITS.</b> FITS files (8, 16 and 32 bit and floating point) are read directly, including three-plane colour images and raw colour-sensor frames with a Bayer pattern (the BAYERPAT keyword), which are converted to colour. The data are linear, so use the “Stretch” slider to see the faint parts. The stack can be saved as 32-bit FITS without stretching or sharpening for further processing in e.g. Siril.</p>
 <p>The method is described and tested on the page <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> and in the report <a href='https://mhgfysik.dk/stakning/Moon-supernovae-and-stacking.pdf'>The Moon, supernovae and stacking</a>. Best for the Moon; for planets and galaxies the gain is smaller, because images from e.g. a Unistellar are already stacked and stretched in the telescope.</p>">…</div>
     <p class="note" data-da="Tip: Appen kan installeres (knappen øverst, når browseren tilbyder det) eller hentes som én HTML-fil, der virker uden internet – bare åbn filen i Chrome, Edge, Firefox eller Safari. Store billeder (fx 3200 × 2400) kræver en del hukommelse; 10–15 billeder går fint på en almindelig computer." data-en="Tip: The app can be installed (the button at the top, when the browser offers it) or downloaded as one HTML file that works offline – just open the file in Chrome, Edge, Firefox or Safari. Large images (e.g. 3200 × 2400) need a fair amount of memory; 10–15 images are fine on an ordinary computer.">…</p>
   </section>
@@ -609,7 +623,7 @@ async function run(imgs, opts, log, progress) {
   let mode = opts.mode;
   if (!mode || mode === 'auto') {
     const med = k => ans.map(a => a[k]).sort((a, b) => a - b)[n >> 1];
-    if (med('frac') > 0.04) mode = 'moon';
+    if (med('frac') > 0.04 && med('rmax') > 180) mode = 'moon';
     else if (med('dom') > 0.5 && med('area') > 150 && med('nComp') < 25) mode = 'planet';
     else mode = 'stars';
   }
@@ -642,7 +656,7 @@ async function run(imgs, opts, log, progress) {
   }
   if (opts.refIndex != null) ri = opts.refIndex;
   const ref = imgs[ri], anR = ans[ri];
-  const keepFrac = opts.keepFrac != null ? opts.keepFrac : (mode === 'moon' ? 0.6 : 1);
+  const keepFrac = opts.keepFrac != null ? opts.keepFrac : (n > 20 && mode !== 'stars' ? 0.25 : mode === 'moon' ? 0.6 : 1);
   const order = okIdx.slice().sort((a, b) => sh[b] - sh[a]);
   const nKeep = Math.max(1, Math.round(keepFrac * okIdx.length)), keepSet = new Set(order.slice(0, nKeep).filter(i => sh[i] / shMax >= 0.5 || mode === 'stars'));
   const frames = [];
@@ -838,47 +852,190 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   $('files').onchange = e => addFiles(e.target.files);
   $('addMore').onclick = () => $('files').click();
   $('clearAll').onclick = () => { state.imgs = []; renderThumbs(); updCount(); };
+  const isVideo = f => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(f.name);
+  const isFits = f => /\.(fits?|fts)$/i.test(f.name);
+  const isImage = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?|bmp|gif|avif)$/i.test(f.name);
   async function addFiles(list) {
-    const arr = [...list].filter(f => /image\//.test(f.type) || /\.(png|jpe?g|webp|tiff?)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const all = [...list], arr = all.filter(f => isVideo(f) || isFits(f) || isImage(f)).sort((a, b) => a.name.localeCompare(b.name));
     $('files').value = '';
-    if (!arr.length) return;
-    status(T('Indlæser billeder …', 'Loading images …'));
-    let skipped = 0;
+    const bad = all.filter(f => !arr.includes(f));
+    if (!arr.length) { if (bad.length) status(T('Filtypen kan ikke bruges: ', 'File type not supported: ') + bad.map(f => f.name).join(', ')); return; }
+    let skipped = 0, msgs = [];
+    state.loading = true; $('go').disabled = true;
     for (const f of arr) {
       const key = f.name + '|' + f.size + '|' + f.lastModified;
-      if (state.imgs.some(i => i.key === key)) { skipped++; continue; }
+      if (state.imgs.some(i => i.key === key || i.group === key)) { skipped++; continue; }
+      status(T('Indlæser ', 'Loading ') + f.name + ' …');
       try {
-        const bmp = await createImageBitmap(f);
-        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-        const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
-        const id = ctx.getImageData(0, 0, c.width, c.height);
-        state.imgs.push({ w: c.width, h: c.height, d: id.data, name: f.name, key, url: URL.createObjectURL(f) });
-        bmp.close && bmp.close();
-      } catch (e) { console.error(e); status(T('Kunne ikke læse ', 'Could not read ') + f.name); }
+        if (isVideo(f)) { const n = await loadVideo(f, key); msgs.push(f.name + ': ' + n + T(' billeder', ' frames')); }
+        else if (isFits(f)) state.imgs.push(await loadFits(f, key));
+        else {
+          const bmp = await createImageBitmap(f);
+          const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+          const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+          const id = ctx.getImageData(0, 0, c.width, c.height);
+          state.imgs.push({ w: c.width, h: c.height, d: id.data, name: f.name, key, url: URL.createObjectURL(f) });
+          bmp.close && bmp.close();
+        }
+      } catch (e) { console.error(e); msgs.push(T('Kunne ikke læse ', 'Could not read ') + f.name + (e && e.message ? ' (' + e.message + ')' : '')); }
+      renderThumbs(); updCount(); await new Promise(r => setTimeout(r, 0));
     }
-    state.imgs.sort((a, b) => a.name.localeCompare(b.name));
+    state.imgs.sort((a, b) => (a.group || a.name).localeCompare(b.group || b.name) || (a.seq || 0) - (b.seq || 0));
     renderThumbs();
-    status(skipped ? skipped + T(' billede(r) var allerede med og blev sprunget over', ' image(s) were already included and were skipped') : '');
+    if (skipped) msgs.push(skipped + T(' fil(er) var allerede med og blev sprunget over', ' file(s) were already included and were skipped'));
+    if (bad.length) msgs.push(T('Filtypen kan ikke bruges: ', 'File type not supported: ') + bad.map(f => f.name).join(', '));
+    status(msgs.join(' · '));
+    state.loading = false;
     updCount();
+  }
+  // ---------- FITS ----------
+  function fitsHeader(buf) {
+    const hdr = {}, td = new TextDecoder('ascii'); let off = 0;
+    while (off + 2880 <= buf.byteLength) {
+      for (let c = 0; c < 36; c++) {
+        const card = td.decode(new Uint8Array(buf, off + c * 80, 80)), key = card.slice(0, 8).trim();
+        if (key === 'END') return { hdr, off: off + 2880 };
+        if (card[8] !== '=') continue;
+        let v = card.slice(10).trim();
+        if (v[0] === "'") { const m = v.match(/^'((?:[^']|'')*)'/); hdr[key] = m ? m[1].replace(/''/g, "'").trim() : v; }
+        else { v = v.split('/')[0].trim(); hdr[key] = v === 'T' ? true : v === 'F' ? false : (v !== '' && !isNaN(+v)) ? +v : v; }
+      }
+      off += 2880;
+    }
+    throw new Error(T('ikke en gyldig FITS-fil', 'not a valid FITS file'));
+  }
+  function debayer(raw, w, h, pat) {
+    // bilineær interpolation; pat fx 'RGGB' = farver i (0,0),(1,0),(0,1),(1,1)
+    const col = (x, y) => pat[(y & 1) * 2 + (x & 1)];
+    const out = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)], ci = { R: 0, G: 1, B: 2 };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x, own = ci[col(x, y)];
+      for (let c = 0; c < 3; c++) {
+        if (c === own) { out[c][k] = raw[k]; continue; }
+        let s = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if ((!dx && !dy) || xx < 0 || xx >= w) continue;
+            if (ci[col(xx, yy)] === c) { s += raw[yy * w + xx]; n++; } } }
+        out[c][k] = n ? s / n : 0;
+      }
+    }
+    return out;
+  }
+  async function loadFits(f, key) {
+    const buf = await f.arrayBuffer(), { hdr, off } = fitsHeader(buf), dv = new DataView(buf);
+    const bp = hdr.BITPIX, w = hdr.NAXIS1, h = hdr.NAXIS2, nz = hdr.NAXIS >= 3 ? (hdr.NAXIS3 || 1) : 1;
+    if (!w || !h || ![8, 16, 32, -32, -64].includes(bp)) throw new Error(T('ukendt FITS-format', 'unknown FITS format'));
+    const n = w * h, bz = hdr.BZERO || 0, bs = hdr.BSCALE || 1, planes = nz >= 3 ? 3 : 1;
+    const by = Math.abs(bp) / 8; if (off + n * planes * by > buf.byteLength) throw new Error(T('filen er afkortet', 'the file is truncated'));
+    const rd = bp === 8 ? i => dv.getUint8(off + i) : bp === 16 ? i => dv.getInt16(off + 2 * i) : bp === 32 ? i => dv.getInt32(off + 4 * i) : bp === -32 ? i => dv.getFloat32(off + 4 * i) : i => dv.getFloat64(off + 8 * i);
+    let P = [];
+    for (let p = 0; p < planes; p++) { const a = new Float32Array(n), o = p * n; for (let i = 0; i < n; i++) { const v = rd(o + i) * bs + bz; a[i] = isFinite(v) ? v : 0; } P.push(a); }
+    let pat = String(hdr.BAYERPAT || hdr.COLORTYP || '').toUpperCase().replace(/[^RGB]/g, '');
+    let info = planes === 3 ? 'RGB' : T('sort-hvid', 'mono');
+    if (planes === 1 && /^[RGB]{4}$/.test(pat)) {
+      const xo = (hdr.XBAYROFF || 0) & 1, yo = (hdr.YBAYROFF || 0) & 1;
+      if (xo || yo) { const p0 = pat; pat = [0, 1, 2, 3].map(q => { const x = (q & 1) ^ xo, y = (q >> 1) ^ yo; return p0[y * 2 + x]; }).join(''); }
+      P = debayer(P[0], w, h, pat); info = 'Bayer ' + pat;
+    } else if (planes === 1) P = [P[0], P[0], P[0]];
+    // FITS gemmer normalt nederste række først; vend, medmindre ROWORDER siger TOP-DOWN
+    const flip = String(hdr.ROWORDER || '').toUpperCase() !== 'TOP-DOWN';
+    // råbilleder fra farvesensor: enkel hvidbalance – hver kanal skaleres, så baggrund og lyse dele får samme niveau som grøn
+    if (/^Bayer/.test(info)) {
+      const pc = (arr, q) => { const t = []; for (let i = 0; i < n; i += Math.max(1, (n / 100000) | 0)) t.push(arr[i]); t.sort((a, b) => a - b); return t[Math.floor(q * (t.length - 1))]; };
+      const ref0 = pc(P[1], 0.5), ref1 = pc(P[1], 0.999);
+      for (const c of [0, 2]) { const b0 = pc(P[c], 0.5), b1 = pc(P[c], 0.999), g = (ref1 - ref0) / Math.max(1e-9, b1 - b0); const a = P[c]; for (let i = 0; i < n; i++) a[i] = ref0 + (a[i] - b0) * g; }
+    }
+    // fælles lineær skala til 0–255 (kommatal, så intet går tabt)
+    const samp = []; for (let i = 0; i < n; i += Math.max(1, (n / 200000) | 0)) samp.push((P[0][i] + P[1][i] + P[2][i]) / 3);
+    samp.sort((a, b) => a - b);
+    const lo = samp[Math.floor(samp.length * 0.001)], hi = samp[Math.min(samp.length - 1, Math.floor(samp.length * 0.99995))];
+    const sc = 255 / Math.max(1e-12, hi - lo), d = new Float32Array(n * 4);
+    for (let y = 0; y < h; y++) { const sy = flip ? h - 1 - y : y;
+      for (let x = 0; x < w; x++) { const k = y * w + x, s0 = sy * w + x, j = k * 4;
+        d[j] = (P[0][s0] - lo) * sc; d[j + 1] = (P[1][s0] - lo) * sc; d[j + 2] = (P[2][s0] - lo) * sc; d[j + 3] = 255; } }
+    return { w, h, d, name: f.name, key, linear: true, url: thumbFromFloat(d, w, h, true), tag: 'FITS · ' + info + ' · ' + bp + ' bit', date: hdr['DATE-OBS'] || null };
+  }
+  // lille miniature (med asinh-strækning for lineære data)
+  function thumbFromFloat(d, w, h, stretch) {
+    const tw = 220, th = Math.max(1, Math.round(h * tw / w)), c = document.createElement('canvas'); c.width = tw; c.height = th;
+    const id = c.getContext('2d').createImageData(tw, th), o = id.data, k = 30, den = Math.asinh(k);
+    const vals = []; for (let i = 0; i < d.length; i += 4 * 97) vals.push(d[i + 1]); vals.sort((a, b) => a - b);
+    const bp = stretch ? vals[Math.floor(vals.length * 0.2)] : 0, top = stretch ? vals[Math.floor(vals.length * 0.999)] || 255 : 255;
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+      const sx = Math.min(w - 1, Math.floor(x * w / tw)), sy = Math.min(h - 1, Math.floor(y * h / th)), s0 = (sy * w + sx) * 4, j = (y * tw + x) * 4;
+      for (let ch = 0; ch < 3; ch++) { let v = d[s0 + ch]; if (stretch) { v = Math.max(0, (v - bp) / Math.max(1e-6, top - bp)); v = 255 * Math.asinh(k * v) / den; } o[j + ch] = v; }
+      o[j + 3] = 255;
+    }
+    c.getContext('2d').putImageData(id, 0, 0); return c.toDataURL('image/jpeg', 0.8);
+  }
+  // ---------- video ----------
+  async function loadVideo(f, key) {
+    const url = URL.createObjectURL(f), v = document.createElement('video');
+    v.muted = true; v.preload = 'auto'; v.playsInline = true; v.src = url;
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error(T('browseren kan ikke afspille denne video – prøv MP4 (H.264) eller WebM', 'the browser cannot play this video – try MP4 (H.264) or WebM'))); setTimeout(() => rej(new Error('timeout')), 30000); });
+    const dur = v.duration, W = v.videoWidth, H = v.videoHeight;
+    if (!isFinite(dur) || !W) throw new Error(T('ukendt videolængde', 'unknown video length'));
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
+    const seek = t => new Promise(r => { const done = () => { v.removeEventListener('seeked', done); r(); }; v.addEventListener('seeked', done); v.currentTime = Math.min(Math.max(0, t), Math.max(0, dur - 0.001)); });
+    // midterbillede: find motivet
+    await seek(dur / 2); ctx.drawImage(v, 0, 0, W, H);
+    const mid = { w: W, h: H, d: ctx.getImageData(0, 0, W, H).data }, an = SC.analyse(mid);
+    let cw = W, ch = H, crop = false;
+    if ($('vcrop').checked && an.frac < 0.12 && an.area > 30) {
+      const half = Math.min(Math.round(an.rmax * 2.2 + 60), Math.floor(Math.min(W, H) / 2));
+      cw = ch = 2 * half; crop = true;
+    }
+    const want = +$('vframes').value, budget = 150e6, N = Math.max(2, Math.min(want, Math.floor(budget / (cw * ch))));
+    const thr = an.thr, g = new Float32Array(Math.ceil(W / 4) * Math.ceil(H / 4));
+    let added = 0, firstUrl = null;
+    for (let i = 0; i < N; i++) {
+      await seek((i + 0.5) * dur / N); ctx.drawImage(v, 0, 0, W, H);
+      let x0 = 0, y0 = 0;
+      if (crop) { // følg planeten: tyngdepunkt af de lyse pixels (hver 4. pixel)
+        const all = ctx.getImageData(0, 0, W, H).data; let sw = 0, sx = 0, sy = 0;
+        for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const j = (y * W + x) * 4, val = 0.299 * all[j] + 0.587 * all[j + 1] + 0.114 * all[j + 2]; if (val > thr) { sw += val; sx += val * x; sy += val * y; } }
+        const cx = sw ? sx / sw : an.cx, cy = sw ? sy / sw : an.cy;
+        x0 = Math.round(Math.min(Math.max(0, cx - cw / 2), W - cw)); y0 = Math.round(Math.min(Math.max(0, cy - ch / 2), H - ch));
+      }
+      const id = ctx.getImageData(x0, y0, cw, ch);
+      if (!firstUrl) { const tc = document.createElement('canvas'); tc.width = cw; tc.height = ch; tc.getContext('2d').putImageData(id, 0, 0); firstUrl = tc.toDataURL('image/jpeg', 0.8); }
+      state.imgs.push({ w: cw, h: ch, d: id.data, name: f.name + ' #' + String(i + 1).padStart(3, '0'), key: key + '#' + i, group: key, groupName: f.name, seq: i, url: firstUrl, tag: 'video', t: (i + 0.5) * dur / N, vinfo: { N, dur, W, H, crop, cw } });
+      added++;
+      if (i % 10 === 9) { status(f.name + ': ' + (i + 1) + ' / ' + N + T(' billeder', ' frames')); await new Promise(r => setTimeout(r, 0)); }
+    }
+    URL.revokeObjectURL(url);
+    return added;
   }
   function renderThumbs() {
     const th = $('thumbs'); th.innerHTML = '';
+    const seen = new Set();
     state.imgs.forEach((img, k) => {
+      if (img.group) { if (seen.has(img.group)) return; seen.add(img.group); }
+      const members = img.group ? state.imgs.filter(i => i.group === img.group) : [img];
       const fig = document.createElement('figure'), im = document.createElement('img'), rm = document.createElement('button');
       im.src = img.url; im.alt = img.name; fig.appendChild(im);
-      rm.type = 'button'; rm.className = 'rm'; rm.textContent = '×'; rm.title = T('Fjern ', 'Remove ') + img.name;
-      rm.onclick = () => { const x = state.imgs.splice(k, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); renderThumbs(); updCount(); };
+      rm.type = 'button'; rm.className = 'rm'; rm.textContent = '×';
+      const label = img.group ? img.groupName : img.name;
+      rm.title = T('Fjern ', 'Remove ') + label;
+      rm.onclick = () => {
+        if (img.group) state.imgs = state.imgs.filter(i => i.group !== img.group);
+        else { const x = state.imgs.splice(state.imgs.indexOf(img), 1)[0]; if (x && x.url && x.url.startsWith('blob:')) URL.revokeObjectURL(x.url); }
+        renderThumbs(); updCount();
+      };
       fig.appendChild(rm);
-      fig.appendChild(document.createTextNode(img.name.length > 22 ? img.name.slice(0, 10) + '…' + img.name.slice(-10) : img.name));
-      const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = img.w + ' × ' + img.h; fig.appendChild(sz);
+      fig.appendChild(document.createTextNode((img.group ? '▶ ' : '') + (label.length > 22 ? label.slice(0, 10) + '…' + label.slice(-10) : label)));
+      const sz = document.createElement('span'); sz.className = 'sz';
+      sz.textContent = img.group ? members.length + T(' billeder', ' frames') + ' · ' + img.w + ' × ' + img.h + (img.vinfo && img.vinfo.crop ? T(' (beskåret)', ' (cropped)') : '') : img.w + ' × ' + img.h + (img.tag ? ' · ' + img.tag : '');
+      fig.appendChild(sz);
       th.appendChild(fig);
     });
     $('clearAll').classList.toggle('hidden', !state.imgs.length);
   }
   function updCount() {
     const n = state.imgs.length;
-    $('count').textContent = n ? (n + T(' billeder klar', ' images ready') + (n && new Set(state.imgs.map(i => i.w + 'x' + i.h)).size > 1 ? T(' (forskellige størrelser – det er i orden)', ' (different sizes – that is fine)') : '')) : '';
-    $('go').disabled = n < 2;
+    const nv = state.imgs.filter(i => i.group).length;
+    $('count').textContent = n ? (n + T(' billeder klar', ' images ready') + (nv ? T(' (heraf ' + nv + ' fra video)', ' (' + nv + ' from video)') : '') + (n && new Set(state.imgs.map(i => i.w + 'x' + i.h)).size > 1 ? T(' (forskellige størrelser – det er i orden)', ' (different sizes – that is fine)') : '')) : '';
+    $('go').disabled = n < 2 || !!state.loading;
   }
   const keep = $('keep');
   keep.oninput = () => { $('keepv').textContent = +keep.value ? keep.value + ' %' : 'auto'; };
@@ -898,6 +1055,8 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
       const res = await SC.run(state.imgs, opts, () => {}, (p, s) => { $('prog').value = p; status((names[s] || s) + ' … ' + Math.round(p * 100) + ' %'); });
       res.names = state.imgs.map(i => i.name);
       res.times = res.names.map(parseTime);
+      res.linear = state.imgs.some(i => i.linear);
+      $('st').value = res.linear ? 6 : 0;
       state.res = res;
       const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
       $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
@@ -959,9 +1118,18 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   // ---------- visning og skærpning ----------
-  ['a1', 's1', 'a2', 's2'].forEach(id => { $(id).addEventListener('input', () => { lbl(); clearTimeout(state.tm); state.tm = setTimeout(resharpen, 120); }); });
-  function lbl() { $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; }
-  function sharpArr(src) { const r = state.res, u = r.u; return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value); }
+  ['a1', 's1', 'a2', 's2', 'st'].forEach(id => { $(id).addEventListener('input', () => { lbl(); clearTimeout(state.tm); state.tm = setTimeout(resharpen, 120); }); });
+  function lbl() { $('stv').textContent = +$('st').value ? $('st').value : T('ingen', 'none'); $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; }
+  function stretchArr(src) {
+    const s = +$('st').value; if (!s) return src;
+    const k = Math.pow(2, s * 0.8), den = Math.asinh(k), g = [];
+    for (let i = 0; i < src.length; i += 3 * 7) g.push((src[i] + src[i + 1] + src[i + 2]) / 3);
+    g.sort((a, b) => a - b);
+    const bp = g[Math.floor(g.length * (state.res.mode === 'stars' ? 0.25 : 0.02))], top = g[Math.floor(g.length * 0.9995)] || 255, sc = 1 / Math.max(1e-6, top - bp), o = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i++) { const x = Math.max(0, (src[i] - bp) * sc); o[i] = 255 * Math.asinh(k * x) / den; }
+    return o;
+  }
+  function sharpArr(src) { const r = state.res, u = r.u; src = stretchArr(src); return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value); }
   function resharpen() { lbl(); if (!state.res) return; state.sharp = { stack: sharpArr(state.res.out), ref: null }; show(state.view); }
   function toImageData(arr, W, H) {
     const id = new ImageData(W, H), d = id.data;
@@ -982,6 +1150,24 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
   function baseName() { const n = state.res.names[state.res.ri].replace(/\.[^.]+$/, ''); return n + '-stak-' + state.res.frames.filter(f => f.used).length; }
   function saveCanvas(c, name) { c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png'); }
   $('save').onclick = () => { show('stack'); saveCanvas($('cv'), baseName() + '.png'); };
+  $('saveFits').onclick = () => {
+    const r = state.res, W = r.W, H = r.H, cards = [];
+    const card = (k, v, c) => { let val = typeof v === 'string' ? ("'" + v.replace(/'/g, "''") + "'").padEnd(20) : String(v).padStart(20); let s = (k.padEnd(8) + '= ' + val + (c ? ' / ' + c : '')); cards.push(s.slice(0, 80).padEnd(80)); };
+    cards.push('SIMPLE  =                    T / conforms to FITS standard'.padEnd(80));
+    card('BITPIX', -32, 'IEEE single precision'); card('NAXIS', 3); card('NAXIS1', W); card('NAXIS2', H); card('NAXIS3', 3, 'R, G, B');
+    card('BZERO', 0); card('BSCALE', 1); card('NCOMBINE', r.frames.filter(f => f.used).length, 'frames stacked');
+    card('CREATOR', 'Stakke-app mhgfysik.dk'); card('DATE', new Date().toISOString().slice(0, 19)); card('ROWORDER', 'BOTTOM-UP');
+    cards.push(('HISTORY Linear stack, values scaled so the input range is 0..1.').padEnd(80));
+    cards.push('END'.padEnd(80));
+    let hdr = cards.join(''); while (hdr.length % 2880) hdr += ' ';
+    const n = W * H, dataBytes = n * 3 * 4, total = hdr.length + Math.ceil(dataBytes / 2880) * 2880;
+    const buf = new ArrayBuffer(total), u8 = new Uint8Array(buf), dv = new DataView(buf);
+    for (let i = 0; i < hdr.length; i++) u8[i] = hdr.charCodeAt(i);
+    let o = hdr.length;
+    for (let c = 0; c < 3; c++) for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) { dv.setFloat32(o, r.out[(y * W + x) * 3 + c] / 255, false); o += 4; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/fits' })); a.download = baseName() + '.fits';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
   $('saveCmp').onclick = () => {
     const r = state.res; if (!state.sharp.ref) state.sharp.ref = sharpArr(r.ref);
     const c = document.createElement('canvas'); c.width = r.W * 2 + 8; c.height = r.H; const ctx = c.getContext('2d');
