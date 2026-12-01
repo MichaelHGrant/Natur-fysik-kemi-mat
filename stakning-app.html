@@ -613,12 +613,91 @@ function localField(refOutG, frameOutG, W, H, valid, tile, step, maxD, minPeak, 
   }
   // normaliseret glatning over gitteret (σ = 1,2 gitterfelter)
   const sm = (arr) => { const o = new Float32Array(arr.length); for (let q = 0; q < arr.length; q++) o[q] = arr[q] * wt[q]; return blur(o, gx, gy, smooth); };
+  if (FIELD.mode === 'curlraw') { const fx = Float32Array.from(dx), fy = Float32Array.from(dy); curlFreeW(fx, fy, wt, gx, gy, 1500); for (let q = 0; q < dx.length; q++) if (wt[q] > 0) { dx[q] = fx[q]; dy[q] = fy[q]; } }
   const nx = sm(dx), ny = sm(dy), nw = blur(wt, gx, gy, smooth);
   for (let q = 0; q < nx.length; q++) { const ww = nw[q]; if (ww > 1e-4) { nx[q] /= ww; ny[q] /= ww; } else { nx[q] = 0; ny[q] = 0; } }
+  if (FIELD.mode === 'curlfree') curlFree(nx, ny, gx, gy);
+  else if (FIELD.mode === 'curlw') curlFreeW(nx, ny, nw, gx, gy, 800);
+  else if (FIELD.mode === 'curlwrot') { // rotationsfrit + én fælles drejning (rest fra den globale justering)
+    const cx = (gx - 1) / 2, cy = (gy - 1) / 2; let sn = 0, sd = 0;
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const q = j * gx + i, w = nw[q]; if (!(w > 1e-4)) continue; const rx = i - cx, ry = j - cy; sn += w * (rx * ny[q] - ry * nx[q]); sd += w * (rx * rx + ry * ry); }
+    const om = sd > 0 ? sn / sd : 0;
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const q = j * gx + i; nx[q] += om * (j - cy); ny[q] -= om * (i - cx); }
+    curlFreeW(nx, ny, nw, gx, gy, 800);
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const q = j * gx + i; nx[q] -= om * (j - cy); ny[q] += om * (i - cx); }
+    FIELD.lastOmega = om;
+  }
+  else if (FIELD.mode === 'conformal') conformalFit(dx, dy, wt, nx, ny, gx, gy, FIELD.deg || 4);
   let n = 0, mag = [], raw = []; for (let q = 0; q < wt.length; q++) if (wt[q] > 0) { n++; raw.push(Math.hypot(dx[q], dy[q])); mag.push(Math.hypot(nx[q], ny[q])); }
   raw.sort((u, v) => u - v);
   mag.sort((u, v) => u - v);
   return { gx, gy, step, tile, dx: nx, dy: ny, nTiles: n, p95: mag.length ? mag[Math.floor(0.95 * (mag.length - 1))] : 0, rawMed: raw.length ? raw[raw.length >> 1] : 0 };
+}
+
+// ---------- eksperiment: begrænsninger på forskydningsfeltet ----------
+const FIELD = { mode: 'none', deg: 4 };
+// rotationsfrit felt: d = ∇φ, hvor Δφ = div d (Gauss–Seidel med Neumann-rand)
+function curlFree(nx, ny, gx, gy) {
+  const div = new Float32Array(gx * gy), phi = new Float32Array(gx * gy);
+  const at = (a, i, j) => a[Math.min(gy - 1, Math.max(0, j)) * gx + Math.min(gx - 1, Math.max(0, i))];
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) div[j * gx + i] = (at(nx, i + 1, j) - at(nx, i - 1, j)) / 2 + (at(ny, i, j + 1) - at(ny, i, j - 1)) / 2;
+  for (let it = 0; it < 3000; it++) for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    let s = 0, n = 0;
+    if (i > 0) { s += phi[j * gx + i - 1]; n++; } if (i < gx - 1) { s += phi[j * gx + i + 1]; n++; }
+    if (j > 0) { s += phi[(j - 1) * gx + i]; n++; } if (j < gy - 1) { s += phi[(j + 1) * gx + i]; n++; }
+    phi[j * gx + i] = (s - div[j * gx + i]) / n;
+  }
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { nx[j * gx + i] = (at(phi, i + 1, j) - at(phi, i - 1, j)) / (i > 0 && i < gx - 1 ? 2 : 1); ny[j * gx + i] = (at(phi, i, j + 1) - at(phi, i, j - 1)) / (j > 0 && j < gy - 1 ? 2 : 1); }
+}
+// konformt felt: d(z) = f(z) = Σ c_k z^k (analytisk), vægtet mindste kvadraters tilpasning til de målte felter
+
+// vægtet rotationsfri projektion: find φ, så ∇φ bedst muligt (vægtet) passer til feltet – kun mellem gyldige gitterpunkter
+function curlFreeW(fx, fy, w, gx, gy, iters) {
+  const phi = new Float64Array(gx * gy), ok = new Uint8Array(gx * gy);
+  let wmax = 0; for (let q = 0; q < w.length; q++) wmax = Math.max(wmax, w[q]);
+  for (let q = 0; q < w.length; q++) ok[q] = w[q] > 0.02 * wmax ? 1 : 0;
+  const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let it = 0; it < (iters || 800); it++) {
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+      const p = j * gx + i; if (!ok[p]) continue;
+      let s = 0, sw = 0;
+      for (const [di, dj] of nb) {
+        const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= gx || jj >= gy) continue;
+        const q = jj * gx + ii; if (!ok[q]) continue;
+        const we = Math.min(w[p], w[q]), de = 0.5 * ((fx[p] + fx[q]) * di + (fy[p] + fy[q]) * dj); // φ_q − φ_p ≈ d·(q−p)
+        s += we * (phi[q] - de); sw += we;
+      }
+      if (sw > 0) phi[p] = s / sw;
+    }
+  }
+  const ox = Float32Array.from(fx), oy = Float32Array.from(fy);
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    const p = j * gx + i; if (!ok[p]) continue;
+    const L = i > 0 && ok[p - 1], R = i < gx - 1 && ok[p + 1], U = j > 0 && ok[p - gx], D = j < gy - 1 && ok[p + gx];
+    if (L && R) ox[p] = (phi[p + 1] - phi[p - 1]) / 2; else if (R) ox[p] = phi[p + 1] - phi[p]; else if (L) ox[p] = phi[p] - phi[p - 1];
+    if (U && D) oy[p] = (phi[p + gx] - phi[p - gx]) / 2; else if (D) oy[p] = phi[p + gx] - phi[p]; else if (U) oy[p] = phi[p] - phi[p - gx];
+  }
+  fx.set(ox); fy.set(oy);
+}
+function conformalFit(dx, dy, wt, nx, ny, gx, gy, K) {
+  const n = 2 * (K + 1), A = Array.from({ length: n }, () => new Float64Array(n)), b = new Float64Array(n);
+  const cx = (gx - 1) / 2, cy = (gy - 1) / 2, sc = Math.max(cx, cy, 1);
+  const basis = (i, j) => { // reelle basisfunktioner for (dx, dy): c_k = a_k + i b_k → z^k·c_k
+    const zr = (i - cx) / sc, zi = (j - cy) / sc, out = []; let pr = 1, pi = 0;
+    for (let k = 0; k <= K; k++) { out.push([pr, pi], [-pi, pr]); const t = pr * zr - pi * zi; pi = pr * zi + pi * zr; pr = t; }
+    return out; // hver: [bidrag til dx, bidrag til dy]
+  };
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    const q = j * gx + i, w = wt[q]; if (!(w > 0)) continue;
+    const B = basis(i, j);
+    for (let p = 0; p < n; p++) { b[p] += w * (B[p][0] * dx[q] + B[p][1] * dy[q]); for (let r = 0; r < n; r++) A[p][r] += w * (B[p][0] * B[r][0] + B[p][1] * B[r][1]); }
+  }
+  for (let p = 0; p < n; p++) A[p][p] += 1e-6;
+  // Gauss-elimination
+  for (let c = 0; c < n; c++) { let m = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r; [A[c], A[m]] = [A[m], A[c]]; [b[c], b[m]] = [b[m], b[c]];
+    for (let r = c + 1; r < n; r++) { const f = A[r][c] / A[c][c]; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+  const x = new Float64Array(n); for (let r = n - 1; r >= 0; r--) { let s = b[r]; for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const B = basis(i, j); let u = 0, v = 0; for (let p = 0; p < n; p++) { u += x[p] * B[p][0]; v += x[p] * B[p][1]; } nx[j * gx + i] = u; ny[j * gx + i] = v; }
 }
 function fieldAt(F, x, y) { // bilineær interpolation af feltet i output-koordinater
   let u = (x - F.tile / 2) / F.step, v = (y - F.tile / 2) / F.step;
@@ -717,11 +796,19 @@ async function run(imgs, opts, log, progress) {
         g = alignDisc(ref, anR, img, an, N, k, 1.5, false, true);
         r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k, N, 3, true);
       }
-      fr.T = r.T; fr.info = 'drejning ' + g.rot.toFixed(2) + '°, skala ' + g.scale.toFixed(3) + ', korrelation ' + r.peak.toFixed(2);
+      fr.peak = r.peak; fr.T = r.T; fr.info = 'drejning ' + g.rot.toFixed(2) + '°, skala ' + g.scale.toFixed(3) + ', korrelation ' + r.peak.toFixed(2);
       if (r.peak < 0.02) { fr.used = false; fr.align = false; fr.T = null; fr.info += ' – for svag, fravalgt'; }
     }
     log('frame', fr.i, fr.info);
     progress(0.1 + 0.3 * (fr.i + 1) / n, 'justering'); await tick();
+  }
+  // billeder, hvis match er meget dårligere end de andres, er sandsynligvis justeret forkert (fx et andet udsnit eller en anden zoom) – fravælg dem
+  if (mode !== 'stars') {
+    const pk = frames.filter(f => f.used && f.peak != null).map(f => f.peak).sort((a, b) => a - b);
+    if (pk.length >= 3) {
+      const med = pk[pk.length >> 1];
+      for (const f of frames) if (f.used && f.peak != null && f.peak < 0.45 * med) { f.used = false; f.align = false; f.T = null; f.info += ' – meget dårligere match end de andre, fravalgt'; }
+    }
   }
   const usedF = frames.filter(f => f.used);
   // gitter-funktion
@@ -839,7 +926,7 @@ function sharpen(rgb, W, H, s1, a1, s2, a2) {
   }
   return out;
 }
-return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d != null) MAXR = d; }, run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
+return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d != null) MAXR = d; }, run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
 })();
 
 
@@ -1274,7 +1361,7 @@ return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d
     const r = state.res; if (!r) return;
     let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Tid', 'Time') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
     for (const f of r.frames) {
-      const info = lang === 'da' ? f.info : f.info.replace('motivet har en anden størrelse end i de andre billeder – fravalgt', 'subject has a different size from the other frames – rejected').replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('for svag, fravalgt', 'too weak, rejected');
+      const info = lang === 'da' ? f.info : f.info.replace('motivet har en anden størrelse end i de andre billeder – fravalgt', 'subject has a different size from the other frames – rejected').replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('meget dårligere match end de andre, fravalgt', 'much poorer match than the others, rejected').replace('for svag, fravalgt', 'too weak, rejected');
       h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(r.names[f.i]) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + (r.times && r.times[f.i] ? r.times[f.i].toTimeString().slice(0, 8) : '–') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
     }
     $('ftab').innerHTML = h;
