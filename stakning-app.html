@@ -269,6 +269,11 @@ function blur(src, w, h, sigma) {
   }
   return a;
 }
+let PL1 = 1, PL2 = 5, PW = 0.5, MAXR = 0.25;
+// blød cirkulær maske (planeter): fjerner kanter af beskårne videobilleder og andre objekter fra justeringen
+function discMask(N, r) { const m = new Float32Array(N * N), c = N / 2, t = Math.max(3, 0.25 * r); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const d = Math.hypot(x - c + 0.5, y - c + 0.5); m[y * N + x] = d <= r ? 1 : d >= r + t ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * (d - r) / t); } return m; }
+function applyMask(a, m) { for (let i = 0; i < a.length; i++) a[i] *= m[i]; return a; }
+function bandpass(g, w, h, s1, s2) { const a = blur(g, w, h, s1), b = blur(g, w, h, s2), o = new Float32Array(g.length); for (let i = 0; i < g.length; i++) o[i] = a[i] - b[i]; return o; }
 function highpass(g, w, h, sigma) { const b = blur(g, w, h, sigma), o = new Float32Array(g.length); for (let i = 0; i < g.length; i++) o[i] = g[i] - b[i]; return o; }
 function percentile(arr, p) { const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.max(0, Math.floor(p / 100 * (a.length - 1))))]; }
 function otsu(vals) {
@@ -335,7 +340,8 @@ function spectrum(a, N) {
   return { re, im, N };
 }
 // a, b: N×N. Returnerer {dx,dy,peak}: b(x) ≈ a(x − d). a kan være et færdigt spektrum.
-function phaseCorr(a, b, N) {
+function phaseCorr(a, b, N, pw, maxR) {
+  pw = pw == null ? 1 : pw;
   const P = plan(N), H = P.H, br = P.br, bi = P.bi;
   let A;
   if (a.re) A = a; else { const Ar = P.ar, Ai = P.ai; let m = 0; for (let k = 0; k < N * N; k++) m += a[k]; m /= N * N;
@@ -346,12 +352,14 @@ function phaseCorr(a, b, N) {
   fft2(P, br, bi, false);
   const ar = A.re, ai = A.im;
   for (let k = 0; k < N * N; k++) {
-    const re = br[k] * ar[k] + bi[k] * ai[k], im = bi[k] * ar[k] - br[k] * ai[k], m = Math.hypot(re, im) + 1e-12;
+    const re = br[k] * ar[k] + bi[k] * ai[k], im = bi[k] * ar[k] - br[k] * ai[k], m = pw === 1 ? Math.hypot(re, im) + 1e-12 : pw === 0 ? 1 : Math.pow(Math.hypot(re, im) + 1e-12, pw);
     br[k] = re / m; bi[k] = im / m;
   }
   fft2(P, br, bi, true);
   let best = -1e9, bx = 0, by = 0;
-  for (let k = 0; k < N * N; k++) if (br[k] > best) { best = br[k]; bx = k % N; by = (k / N) | 0; }
+  if (maxR) { for (let k = 0; k < N * N; k++) { let x = k % N, y = (k / N) | 0; if (x > N / 2) x -= N; if (y > N / 2) y -= N; if (x * x + y * y <= maxR * maxR && br[k] > best) { best = br[k]; bx = k % N; by = (k / N) | 0; } } }
+  else for (let k = 0; k < N * N; k++) if (br[k] > best) { best = br[k]; bx = k % N; by = (k / N) | 0; }
+  if (pw !== 1) { let m = 0, e = 0; for (let k = 0; k < N * N; k++) { m += br[k]; e += br[k] * br[k]; } m /= N * N; const sd = Math.sqrt(Math.max(1e-30, e / (N * N) - m * m)); best = (best - m) / sd / 100 * N * N; }
   const v = (x, y) => br[((y + N) % N) * N + ((x + N) % N)];
   const sub = (m, c, p) => { const den = m - 2 * c + p; return Math.abs(den) < 1e-12 ? 0 : 0.5 * (m - p) / den; };
   let dx = bx + sub(v(bx - 1, by), best, v(bx + 1, by)), dy = by + sub(v(bx, by - 1), best, v(bx, by + 1));
@@ -540,11 +548,13 @@ function alignDisc(ref, anR, img, anF, N, k, maxRotDeg, wideScale, planet) {
   const s0 = planet ? 1 : Math.sqrt(anF.area / Math.max(1, anR.area)), sig = planet ? 1.5 : 2.5;
   const mk = (NN, kk) => {
     const ox = anR.cx - kk * NN / 2, oy = anR.cy - kk * NN / 2;
-    const R = spectrum(highpass(sampleRefGrid(anR, ref.w, ref.h, ox, oy, kk, NN), NN, NN, sig), NN);
+    const M = planet ? discMask(NN, (anR.rmax * 1.3) / kk) : null;
+    const filt = x => planet ? applyMask(bandpass(x, NN, NN, PL1, PL2), M) : highpass(x, NN, NN, sig);
+    const R = spectrum(filt(sampleRefGrid(anR, ref.w, ref.h, ox, oy, kk, NN)), NN);
     return (s, th) => {
       const T = rotT(s, th, [anR.cx, anR.cy], [anF.cx, anF.cy]);
-      const F = highpass(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, kk, NN), NN, NN, sig);
-      return { s, th, pc: phaseCorr(R, F, NN), T, k: kk };
+      const F = filt(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, kk, NN));
+      return { s, th, pc: planet ? phaseCorr(R, F, NN, PW, Math.max(4, MAXR * anR.rmax / kk)) : phaseCorr(R, F, NN), T, k: kk };
     };
   };
   let score = planet ? mk(N, k) : mk(N / 2, k * 2), best = null;
@@ -553,24 +563,29 @@ function alignDisc(ref, anR, img, anF, N, k, maxRotDeg, wideScale, planet) {
   const mR = wideScale ? 30 : planet ? 0 : 6, stR = wideScale ? 0.02 : 0.01;
   for (let m = -mR; m <= mR; m++) upd(score(s0 * Math.pow(1 + stR, m), 0));
   // 2) drejning
-  const rs = planet ? 0.5 : 1; for (let d = -maxRotDeg; d <= maxRotDeg + 1e-9; d += rs) if (Math.abs(d) > 1e-9) upd(score(best.s, d * Math.PI / 180));
+  const rs = planet ? 0.5 : 1, b0 = best;
+  for (let d = -maxRotDeg; d <= maxRotDeg + 1e-9; d += rs) if (Math.abs(d) > 1e-9) upd(score(best.s, d * Math.PI / 180));
+  // planeter: drejningen er svær at måle på en udvisket skive – behold 0°, medmindre en drejning giver en tydeligt bedre match
+  if (planet && best !== b0 && best.pc.peak < b0.pc.peak * 1.15) best = b0;
   // 3) finjustering af skala og drejning
   const fine = (ds, dt) => { const c = best; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) upd(score(c.s * (1 + a * ds), c.th + b * dt * Math.PI / 180)); };
   const sf = planet ? 0 : 1;
-  fine(0.005 * sf, 0.3); fine(0.0025 * sf, 0.15);
+  if (!planet || best.th !== 0) { fine(0.005 * sf, 0.3); fine(0.0025 * sf, 0.15); }
   if (!planet) { score = mk(N, k); best = score(best.s, best.th); }
-  fine(0.0012 * sf, 0.07); fine(0.0006 * sf, 0.035);
+  if (!planet || best.th !== 0) { fine(0.0012 * sf, 0.07); fine(0.0006 * sf, 0.035); }
   const T = shiftT(best.T, best.k * best.pc.dx, best.k * best.pc.dy);
   return { T, rot: best.th * 180 / Math.PI, peak: best.pc.peak, scale: best.s };
 }
 // finjustering af forskydning i fuld opløsning (gitter k, størrelse N)
-function refineShift(ref, anR, img, anF, T, cx, cy, k, N, iters) {
+function refineShift(ref, anR, img, anF, T, cx, cy, k, N, iters, planet) {
+  const M = planet ? discMask(N, (anR.rmax * 1.3) / k) : null;
+  const filt = x => planet ? applyMask(bandpass(x, N, N, PL1, PL2), M) : highpass(x, N, N, 2);
   const ox = cx - k * N / 2, oy = cy - k * N / 2;
-  const R = spectrum(highpass(sampleRefGrid(anR, ref.w, ref.h, ox, oy, k, N), N, N, 2), N);
+  const R = spectrum(filt(sampleRefGrid(anR, ref.w, ref.h, ox, oy, k, N)), N);
   let peak = 0;
   for (let it = 0; it < (iters || 2); it++) {
-    const F = highpass(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, k, N), N, N, 2);
-    const pc = phaseCorr(R, F, N); peak = pc.peak;
+    const F = filt(sampleFrameGrid(anF, img.w, img.h, T, ox, oy, k, N));
+    const pc = planet ? phaseCorr(R, F, N, PW, Math.max(4, MAXR * anR.rmax / k)) : phaseCorr(R, F, N); peak = pc.peak;
     T = shiftT(T, k * pc.dx, k * pc.dy);
     if (Math.hypot(pc.dx, pc.dy) < 0.02) break;
   }
@@ -700,7 +715,7 @@ async function run(imgs, opts, log, progress) {
       } else {
         const N = 256, k = Math.max(0.35, (2 * anR.rmax * 1.4) / N);
         g = alignDisc(ref, anR, img, an, N, k, 1.5, false, true);
-        r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k, N, 3);
+        r = refineShift(ref, anR, img, an, g.T, anR.cx, anR.cy, k, N, 3, true);
       }
       fr.T = r.T; fr.info = 'drejning ' + g.rot.toFixed(2) + '°, skala ' + g.scale.toFixed(3) + ', korrelation ' + r.peak.toFixed(2);
       if (r.peak < 0.02) { fr.used = false; fr.align = false; fr.T = null; fr.info += ' – for svag, fravalgt'; }
@@ -824,7 +839,7 @@ function sharpen(rgb, W, H, s1, a1, s2, a2) {
   }
   return out;
 }
-return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
+return { setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d != null) MAXR = d; }, run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
 })();
 
 
@@ -983,10 +998,13 @@ return { run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars
       cw = ch = 2 * half; crop = true;
     }
     const want = +$('vframes').value, budget = 150e6, N = Math.max(2, Math.min(want, src.n, Math.floor(budget / (cw * ch))));
-    const thr = an.thr; let added = 0, firstUrl = null;
+    const thr = an.thr; let added = 0, firstUrl = null, lastSig = -1;
     for (let i = 0; i < N; i++) {
       const idx = Math.min(src.n - 1, Math.floor((i + 0.5) * src.n / N));
       const fr = await src.frame(idx), all = fr.data;
+      // samme billede to gange (videoens billedfrekvens er ukendt) springes over
+      let sig = 0; for (let q = 0; q < all.length; q += 4 * 997) sig = (sig * 31 + all[q] * 7 + all[q + 1]) % 1000000007;
+      if (sig === lastSig) continue; lastSig = sig;
       let x0 = 0, y0 = 0;
       if (crop) { // følg planeten: tyngdepunkt af de lyse pixels (hver 4. pixel)
         let sw = 0, sx = 0, sy = 0;
