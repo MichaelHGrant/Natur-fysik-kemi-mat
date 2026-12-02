@@ -102,6 +102,20 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
           <option value="stars" data-da="Stjernefelt, galakse, tåge" data-en="Star field, galaxy, nebula">Stjernefelt, galakse, tåge</option>
         </select>
       </label>
+      <label><b data-da="Stakkemetode" data-en="Stacking method">Stakkemetode</b>
+        <select id="method">
+          <option value="auto" data-da="Lad appen vælge" data-en="Let the app choose">Lad appen vælge</option>
+          <option value="standard" data-da="Standard: hele billeder udvælges" data-en="Standard: whole frames are selected">Standard</option>
+          <option value="lokal" data-da="Lokal udvælgelse (som AutoStakkert!)" data-en="Local selection (like AutoStakkert!)">Lokal udvælgelse</option>
+        </select>
+        <span class="note" id="methodNote"></span>
+      </label>
+      <label><b data-da="Interpolation" data-en="Interpolation">Interpolation</b>
+        <select id="interp">
+          <option value="lanczos" data-da="Lanczos-3 (anbefalet)" data-en="Lanczos-3 (recommended)">Lanczos-3</option>
+          <option value="bicubic" data-da="Bikubisk (som før)" data-en="Bicubic (as before)">Bikubisk</option>
+        </select>
+      </label>
       <label><b data-da="Behold de skarpeste" data-en="Keep the sharpest">Behold de skarpeste</b>: <span id="keepv">auto</span>
         <input type="range" id="keep" min="0" max="100" step="5" value="0">
         <span class="note" data-da="0 = automatisk (Månen 60 %, planeter og stjerner alle; over 20 billeder af Månen eller en planet, fx fra video: de 25 % skarpeste)" data-en="0 = automatic (Moon 60 %, planets and stars all; over 20 frames of the Moon or a planet, e.g. from video: the sharpest 25 %)">…</span>
@@ -134,6 +148,21 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
         <span class="note" id="tileNote"></span>
       </label>
     </div>
+    <details class="expl">
+      <summary data-da="Stakkemetoder og interpolation" data-en="Stacking methods and interpolation">Stakkemetoder og interpolation</summary>
+      <div data-da="<p><b>Standard</b> vælger hele billeder: de 25 % skarpeste bruges overalt i billedet (ved over 20 billeder af Månen eller en planet).</p>
+<p><b>Lokal udvælgelse</b> virker som i AutoStakkert!: billedet deles i felter, og for hvert felt bruges de 25 % af billederne, der er skarpest <i>netop dér</i>. Luftens uro er forskellig hen over billedet, så et billede kan være skarpt ved ét krater og sløret ved et andet. Felterne blandes blødt sammen. Det tager ca. dobbelt så lang tid.</p>
+<p><b>Lad appen vælge</b> bruger lokal udvælgelse ved Månen og Solen, når der er mindst 30 billeder, og ellers standard. Ved planeter gav lokal udvælgelse næsten ingen forskel i forsøgene, fordi skiven er lille.</p>
+<p><b>Interpolation.</b> Når et billede flyttes en brøkdel af en pixel, skal nye pixelværdier beregnes. Lanczos-3 bruger 6 × 6 nabopixel og bevarer fine detaljer bedre end bikubisk (4 × 4).</p>
+<p>Prøvet på Plato-videoen (500 korte eksponeringer, data: David Richards), fine detaljer minus støj i forhold til den tidligere standard:</p>
+<table><tr><th>Metode</th><th>Fine detaljer</th></tr><tr><td>Standard, bikubisk, 64 px (tidligere)</td><td>100 %</td></tr><tr><td>Standard, Lanczos-3</td><td>103 %</td></tr><tr><td>Lokal udvælgelse, Lanczos-3</td><td>108 %</td></tr><tr><td>Lokal udvælgelse, Lanczos-3, felter på 32 px</td><td>111 %</td></tr></table>"
+           data-en="<p><b>Standard</b> selects whole frames: the sharpest 25 % are used everywhere in the image (with more than 20 frames of the Moon or a planet).</p>
+<p><b>Local selection</b> works as in AutoStakkert!: the image is divided into tiles, and for each tile the 25 % of frames that are sharpest <i>right there</i> are used. The seeing differs across the image, so a frame can be sharp at one crater and blurred at another. The tiles are blended smoothly. It takes about twice as long.</p>
+<p><b>Let the app choose</b> uses local selection for the Moon and the Sun when there are at least 30 frames, and standard otherwise. For planets local selection made almost no difference in the tests, because the disc is small.</p>
+<p><b>Interpolation.</b> When a frame is shifted by a fraction of a pixel, new pixel values must be computed. Lanczos-3 uses 6 × 6 neighbouring pixels and preserves fine detail better than bicubic (4 × 4).</p>
+<p>Tested on the Plato video (500 short exposures, data: David Richards), fine detail minus noise relative to the previous default:</p>
+<table><tr><th>Method</th><th>Fine detail</th></tr><tr><td>Standard, bicubic, 64 px (previous)</td><td>100 %</td></tr><tr><td>Standard, Lanczos-3</td><td>103 %</td></tr><tr><td>Local selection, Lanczos-3</td><td>108 %</td></tr><tr><td>Local selection, Lanczos-3, 32 px tiles</td><td>111 %</td></tr></table>">…</div>
+    </details>
     <details class="expl">
       <summary data-da="Hvad betyder feltstørrelsen?" data-en="What does the tile size do?">Hvad betyder feltstørrelsen?</summary>
       <div data-da="<p>Ved lokal justering deles billedet i felter, der overlapper med det halve. For hvert felt måles, hvor meget atmosfæren har flyttet netop den del af billedet, og felternes forskydninger glattes ud over ca. 1¼ felt, før billedet rettes.</p>
@@ -170,13 +199,49 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
     </div>
     <div id="viewer"><canvas id="cv"></canvas></div>
     <div class="grid" style="margin-top:1rem">
+      <label><b data-da="Efterbehandling" data-en="Post-processing">Efterbehandling</b>
+        <select id="post">
+          <option value="auto" data-da="Lad appen vælge" data-en="Let the app choose">Lad appen vælge</option>
+          <option value="none" data-da="Ingen" data-en="None">Ingen</option>
+          <option value="us" data-da="Enkel skærpning (to radier)" data-en="Simple sharpening (two radii)">Enkel skærpning</option>
+          <option value="wv" data-da="Wavelets (som RegiStax)" data-en="Wavelets (like RegiStax)">Wavelets</option>
+          <option value="rl" data-da="Dekonvolution (Richardson–Lucy)" data-en="Deconvolution (Richardson–Lucy)">Dekonvolution</option>
+        </select>
+        <span class="note" id="postNote"></span>
+      </label>
+    </div>
+    <div class="grid pgrp" id="g_wv" style="margin-top:.6rem">
+      <label><b data-da="Lag 1 (1 px)" data-en="Layer 1 (1 px)">Lag 1 (1 px)</b>: <span id="w1v"></span><input type="range" id="w1" min="0" max="5" step="0.1"></label>
+      <label><b data-da="Lag 2 (2 px)" data-en="Layer 2 (2 px)">Lag 2 (2 px)</b>: <span id="w2v"></span><input type="range" id="w2" min="0" max="5" step="0.1"></label>
+      <label><b data-da="Lag 3 (4 px)" data-en="Layer 3 (4 px)">Lag 3 (4 px)</b>: <span id="w3v"></span><input type="range" id="w3" min="0" max="5" step="0.1"></label>
+      <label><b data-da="Lag 4 (8 px)" data-en="Layer 4 (8 px)">Lag 4 (8 px)</b>: <span id="w4v"></span><input type="range" id="w4" min="0" max="4" step="0.1"></label>
+      <label><b data-da="Lag 5 (16 px)" data-en="Layer 5 (16 px)">Lag 5 (16 px)</b>: <span id="w5v"></span><input type="range" id="w5" min="0" max="3" step="0.1"></label>
+      <label><b data-da="Støjdæmpning" data-en="Noise reduction">Støjdæmpning</b>: <span id="dnv"></span><input type="range" id="dn" min="0" max="2" step="0.1"></label>
+    </div>
+    <div class="grid pgrp" id="g_rl" style="margin-top:.6rem">
+      <label><b data-da="Udtværingens radius (px)" data-en="Blur radius (px)">Udtværingens radius (px)</b>: <span id="psfv"></span><input type="range" id="psf" min="0.5" max="5" step="0.1"></label>
+      <label><b data-da="Iterationer" data-en="Iterations">Iterationer</b>: <span id="itv"></span><input type="range" id="it" min="1" max="60" step="1"></label>
+    </div>
+    <div class="grid pgrp" id="g_us" style="margin-top:.6rem">
       <label><b data-da="Skærpning, fine detaljer" data-en="Sharpening, fine detail">Skærpning, fine detaljer</b>: <span id="a1v"></span><input type="range" id="a1" min="0" max="3" step="0.1"></label>
       <label><b data-da="Radius, fine detaljer (px)" data-en="Radius, fine detail (px)">Radius, fine detaljer (px)</b>: <span id="s1v"></span><input type="range" id="s1" min="0.5" max="3" step="0.1"></label>
       <label><b data-da="Skærpning, grovere strukturer" data-en="Sharpening, coarser structure">Skærpning, grovere strukturer</b>: <span id="a2v"></span><input type="range" id="a2" min="0" max="2" step="0.1"></label>
       <label><b data-da="Radius, grovere strukturer (px)" data-en="Radius, coarser structure (px)">Radius, grovere strukturer (px)</b>: <span id="s2v"></span><input type="range" id="s2" min="1" max="8" step="0.5"></label>
+    </div>
+    <div class="grid" style="margin-top:.6rem">
       <label><b data-da="Strækning (til FITS og andre lineære data)" data-en="Stretch (for FITS and other linear data)">Strækning (til FITS og andre lineære data)</b>: <span id="stv"></span><input type="range" id="st" min="0" max="10" step="0.5" value="0">
         <span class="note" data-da="0 = ingen. Lyser de svage dele op uden at brænde de lyse ud (asinh)." data-en="0 = none. Brightens the faint parts without burning out the bright ones (asinh).">…</span></label>
     </div>
+    <details class="expl">
+      <summary data-da="Hvad gør efterbehandlingerne?" data-en="What do the post-processing methods do?">Hvad gør efterbehandlingerne?</summary>
+      <div data-da="<p><b>Enkel skærpning</b> trækker en udtværet kopi af billedet fra (»unsharp mask«) ved to radier.</p>
+<p><b>Wavelets</b> virker som i RegiStax: billedet deles i lag med detaljer på 1, 2, 4, 8 og 16 pixel (à trous-algoritmen), og hvert lag forstærkes for sig. 1 betyder uændret. Støjdæmpningen fjerner de svageste udsving i de fineste lag.</p>
+<p><b>Dekonvolution</b> regner udtværingen baglæns med Richardson–Lucy-metoden: billedet antages at være udtværet med en gaussisk klat med den valgte radius, og i hver iteration rettes billedet, så det – udtværet igen – passer bedre med stakken. For mange iterationer giver støj og ringe om kanter.</p>
+<p><b>Lad appen vælge</b> bruger dekonvolution ved Månen og Solen, wavelets ved planeter og enkel skærpning ved stjernefelter. Indstillingerne kan bagefter justeres frit.</p>" data-en="<p><b>Simple sharpening</b> subtracts a blurred copy of the image (“unsharp mask”) at two radii.</p>
+<p><b>Wavelets</b> work as in RegiStax: the image is split into layers with detail at 1, 2, 4, 8 and 16 pixels (the à trous algorithm), and each layer is amplified separately. 1 means unchanged. Noise reduction removes the weakest fluctuations in the finest layers.</p>
+<p><b>Deconvolution</b> undoes the blur with the Richardson–Lucy method: the image is assumed to be blurred by a Gaussian spot of the chosen radius, and each iteration corrects the image so that, blurred again, it fits the stack better. Too many iterations give noise and rings around edges.</p>
+<p><b>Let the app choose</b> uses deconvolution for the Moon and the Sun, wavelets for planets and simple sharpening for star fields. The settings can then be adjusted freely.</p>">…</div>
+    </details>
     <div class="row" style="margin-top:1rem">
       <button type="button" class="primary" id="save" data-da="Download stakken (PNG)" data-en="Download the stack (PNG)">Download stakken (PNG)</button>
       <button type="button" id="saveCmp" data-da="Download før/efter (PNG)" data-en="Download before/after (PNG)">Download før/efter (PNG)</button>
@@ -193,14 +258,16 @@ footer{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--dim);
     <div data-da="<p><b>Skarphed.</b> Hvert billede får et skarphedstal (variansen af Laplace-filteret på motivet). De uskarpeste sorteres fra, og resten vægtes efter skarphed.</p>
 <p><b>Justering.</b> <i>Månen, Solen og planeter:</i> skiven findes, og skala, drejning og forskydning bestemmes ved fasekorrelation (Fourier-transformation), til sidst med brøkdele af en pixel. <i>Stjernefelter:</i> stjernerne findes, og trekanter af nabostjerner sammenlignes – trekanternes form afhænger ikke af drejning og skala – så billeder fra forskellige nætter kan lægges oven i hinanden.</p>
 <p><b>Lokal justering.</b> Atmosfæren forvrænger forskellige dele af et stort motiv forskelligt. Billedet deles i felter (standard 64 × 64 pixel – størrelsen kan vælges under Indstillinger); hvert felts forskydning måles, feltet glattes, og billedet rettes felt for felt.</p>
-<p><b>Stakning.</b> Pixelværdierne beregnes med bikubisk interpolation, lysstyrken tilpasses referencen, og billederne midles. Kanter og Unistellars runde ramme tones blødt ud.</p>
+<p><b>Stakning.</b> Pixelværdierne beregnes med Lanczos-3-interpolation (eller bikubisk, hvis man vælger det), lysstyrken tilpasses referencen, og billederne midles. Ved <i>lokal udvælgelse</i> (som i AutoStakkert!) får hvert felt af billedet sine egne skarpeste billeder. Kanter og Unistellars runde ramme tones blødt ud.</p>
+<p><b>Efterbehandling.</b> Stakken kan skærpes på tre måder: enkel skærpning, wavelets (som i RegiStax) eller dekonvolution (Richardson–Lucy). Appen vælger selv ud fra motivet, men alt kan ændres bagefter.</p>
 <p><b>Video.</b> Fra en video hentes et antal billeder jævnt fordelt over hele optagelsen. Ved planeter beskæres hvert billede omkring planeten, så der er plads til mange. Med over 20 billeder bruges som standard kun de 25 % skarpeste – »lucky imaging«, hvor man udnytter de øjeblikke, hvor luften er rolig. MP4 (H.264), WebM og som regel MOV læses af browseren. AVI og SER fra planetkameraer (FireCapture, SharpCap, ASICap) læser appen selv: ukomprimeret AVI (farve eller grå), MJPEG-AVI og SER i 8 eller 16 bit, også med Bayer-mønster. Også meget store filer går, fordi kun de valgte billeder læses. AVI med anden komprimering (fx Xvid eller H.264) skal først konverteres til MP4.</p>
 <p><b>FITS.</b> FITS-filer (8, 16 og 32 bit samt kommatal) læses direkte, også farvebilleder i tre planer og råbilleder fra farvesensorer med Bayer-mønster (nøgleordet BAYERPAT), som omsættes til farve. Data er lineære, så brug skyderen »Strækning« for at se de svage dele. Stakken kan gemmes som 32-bit FITS uden strækning og skærpning til videre behandling i fx Siril.</p>
 <p>Metoden er beskrevet og afprøvet på siden <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> og i rapporten <a href='https://mhgfysik.dk/stakning/Maanen-supernovaer-og-stakning.pdf'>Månen, supernovaer og stakning</a>. Bedst til Månen; til planeter og galakser er gevinsten mindre, fordi billederne fra fx Unistellar allerede er stakket og strakt i teleskopet.</p>"
          data-en="<p><b>Sharpness.</b> Each frame gets a sharpness score (the variance of the Laplacian on the subject). The blurriest are rejected and the rest are weighted by sharpness.</p>
 <p><b>Alignment.</b> <i>The Moon, the Sun and planets:</i> the disc is found, and scale, rotation and shift are determined by phase correlation (Fourier transform), finally to a fraction of a pixel. <i>Star fields:</i> the stars are found and triangles of neighbouring stars are compared – a triangle’s shape does not depend on rotation and scale – so images from different nights can be combined.</p>
 <p><b>Local alignment.</b> The atmosphere distorts different parts of a large subject differently. The image is divided into tiles (64 × 64 pixels by default – the size can be chosen under Settings); each tile’s shift is measured, the field is smoothed and the frame is corrected region by region.</p>
-<p><b>Stacking.</b> Pixel values are computed by bicubic interpolation, brightness is matched to the reference, and the frames are averaged. Edges and Unistellar’s round frame are feathered.</p>
+<p><b>Stacking.</b> Pixel values are computed by Lanczos-3 interpolation (or bicubic, if chosen), brightness is matched to the reference, and the frames are averaged. With <i>local selection</i> (as in AutoStakkert!) each part of the image gets its own sharpest frames. Edges and Unistellar’s round frame are feathered.</p>
+<p><b>Post-processing.</b> The stack can be sharpened in three ways: simple sharpening, wavelets (as in RegiStax) or deconvolution (Richardson–Lucy). The app chooses according to the subject, but everything can be changed afterwards.</p>
 <p><b>Video.</b> A number of frames are taken evenly spread over the whole recording. For planets each frame is cropped around the planet, leaving room for many. With more than 20 frames only the sharpest 25 % are used by default – “lucky imaging”, which exploits the moments when the air is steady. MP4 (H.264), WebM and usually MOV are read by the browser. AVI and SER files from planetary cameras (FireCapture, SharpCap, ASICap) are read by the app itself: uncompressed AVI (colour or grey), MJPEG AVI and SER in 8 or 16 bit, including Bayer patterns. Even very large files work, because only the chosen frames are read. AVI with other compression (e.g. Xvid or H.264) must first be converted to MP4.</p>
 <p><b>FITS.</b> FITS files (8, 16 and 32 bit and floating point) are read directly, including three-plane colour images and raw colour-sensor frames with a Bayer pattern (the BAYERPAT keyword), which are converted to colour. The data are linear, so use the “Stretch” slider to see the faint parts. The stack can be saved as 32-bit FITS without stretching or sharpening for further processing in e.g. Siril.</p>
 <p>The method is described and tested on the page <a href='https://mhgfysik.dk/stakkede-astrofotos.html#bedre'>Stakkede astrofotos</a> and in the report <a href='https://mhgfysik.dk/stakning/Moon-supernovae-and-stacking.pdf'>The Moon, supernovae and stacking</a>. Best for the Moon; for planets and galaxies the gain is smaller, because images from e.g. a Unistellar are already stacked and stretched in the telescope.</p>">…</div>
@@ -392,6 +459,35 @@ function bicubicRGB(img, x, y, out) {
     r += rr * wy[j]; gg += rg * wy[j]; b += rb * wy[j];
   }
   out[0] = r; out[1] = gg; out[2] = b; return true;
+}
+
+function lanczosW(t) { if (t === 0) return 1; const at = Math.abs(t); if (at >= 3) return 0; const p = Math.PI * t; return 3 * Math.sin(p) * Math.sin(p / 3) / (p * p); }
+const lx = new Float64Array(6), ly = new Float64Array(6);
+function lanczosRGB(img, x, y, out) {
+  const { w, h, d } = img;
+  if (x < 2 || y < 2 || x > w - 4 || y > h - 4) return false;
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0; let sx = 0, sy = 0;
+  for (let k = 0; k < 6; k++) { lx[k] = lanczosW(fx - (k - 2)); ly[k] = lanczosW(fy - (k - 2)); sx += lx[k]; sy += ly[k]; }
+  let r = 0, gg = 0, b = 0;
+  for (let j = 0; j < 6; j++) {
+    const row = ((y0 - 2 + j) * w + (x0 - 2)) * 4; let rr = 0, rg = 0, rb = 0;
+    for (let i = 0; i < 6; i++) { const p = row + i * 4, ww = lx[i]; rr += d[p] * ww; rg += d[p + 1] * ww; rb += d[p + 2] * ww; }
+    r += rr * ly[j]; gg += rg * ly[j]; b += rb * ly[j];
+  }
+  const n = 1 / (sx * sy); out[0] = r * n; out[1] = gg * n; out[2] = b * n; return true;
+}
+// lokal skarphed (AutoStakkert-lignende): varians af Laplace i hvert felt af et gitter
+function localQuality(g, valid, W, H, tile, step, sig) {
+  const b = blur(g, W, H, sig), gx = Math.max(1, Math.floor((W - tile) / step) + 1), gy = Math.max(1, Math.floor((H - tile) / step) + 1), q = new Float32Array(gx * gy);
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+    let s = 0, s2 = 0, n = 0; const x0 = i * step, y0 = j * step;
+    for (let y = Math.max(1, y0); y < Math.min(H - 1, y0 + tile); y++) for (let x = Math.max(1, x0); x < Math.min(W - 1, x0 + tile); x++) {
+      const k = y * W + x; if (!valid[k] || !valid[k - 1] || !valid[k + 1] || !valid[k - W] || !valid[k + W]) continue;
+      const L = b[k - 1] + b[k + 1] + b[k - W] + b[k + W] - 4 * b[k]; s += L; s2 += L * L; n++;
+    }
+    q[j * gx + i] = n > 0.5 * tile * tile ? s2 / n - (s / n) ** 2 : -1;
+  }
+  return { q, gx, gy, tile, step };
 }
 
 // ---------- analyse af hvert billede ----------
@@ -616,6 +712,7 @@ function localField(refOutG, frameOutG, W, H, valid, tile, step, maxD, minPeak, 
   if (FIELD.mode === 'curlraw') { const fx = Float32Array.from(dx), fy = Float32Array.from(dy); curlFreeW(fx, fy, wt, gx, gy, 1500); for (let q = 0; q < dx.length; q++) if (wt[q] > 0) { dx[q] = fx[q]; dy[q] = fy[q]; } }
   const nx = sm(dx), ny = sm(dy), nw = blur(wt, gx, gy, smooth);
   for (let q = 0; q < nx.length; q++) { const ww = nw[q]; if (ww > 1e-4) { nx[q] /= ww; ny[q] /= ww; } else { nx[q] = 0; ny[q] = 0; } }
+  if (FIELD.capture) (FIELD.captured = FIELD.captured || []).push({ gx, gy, step, tile, dx: Array.from(dx), dy: Array.from(dy), wt: Array.from(wt), nx: Array.from(nx), ny: Array.from(ny), nw: Array.from(nw) });
   if (FIELD.mode === 'curlfree') curlFree(nx, ny, gx, gy);
   else if (FIELD.mode === 'curlw') curlFreeW(nx, ny, nw, gx, gy, 800);
   else if (FIELD.mode === 'curlwrot') { // rotationsfrit + én fælles drejning (rest fra den globale justering)
@@ -753,7 +850,14 @@ async function run(imgs, opts, log, progress) {
   }
   if (opts.refIndex != null) ri = opts.refIndex;
   const ref = imgs[ri], anR = ans[ri];
-  const keepFrac = opts.keepFrac != null ? opts.keepFrac : (n > 20 && mode !== 'stars' ? 0.25 : mode === 'moon' ? 0.6 : 1);
+  // stakkemetode: 'standard' (hele billeder udvælges) eller 'lokal' (hvert felt får sine egne skarpeste billeder, som i AutoStakkert)
+  let method = opts.method || 'auto';
+  if (method === 'auto') method = (mode === 'moon' && n >= 30) ? 'lokal' : 'standard';
+  const lokal = method === 'lokal' && mode !== 'stars';
+  const localKeep = opts.localKeep || 0.25;
+  const interp = opts.interp || 'lanczos', sampleRGB = interp === 'bicubic' ? bicubicRGB : lanczosRGB;
+  log('method', method, 'interp', interp);
+  const keepFrac = opts.keepFrac != null ? opts.keepFrac : lokal && n > 20 ? Math.min(1, Math.max(0.5, 2 * localKeep)) : (n > 20 && mode !== 'stars' ? 0.25 : mode === 'moon' ? 0.6 : 1);
   const order = okIdx.slice().sort((a, b) => sh[b] - sh[a]);
   const nKeep = Math.max(1, Math.round(keepFrac * okIdx.length)), keepSet = new Set(order.slice(0, nKeep).filter(i => sh[i] / shMax >= 0.5 || mode === 'stars'));
   const frames = [];
@@ -815,6 +919,8 @@ async function run(imgs, opts, log, progress) {
   const toRef = (X, Y) => [ox + X / u, oy + Y / u];
   // reference på output-gitteret (gråtone) til lokal justering og lysstyrke
   const doLocal = opts.local != null ? opts.local : mode === 'moon';
+  const prePass = doLocal || lokal, qMaps = {};
+  const qTile = opts.qTile || (mode === 'moon' ? 64 : 24 * u), qStep = qTile / 2;
   const refOutG = new Float32Array(W * H), validR = new Uint8Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
     const [x, y] = toRef(X, Y), v = bilinearG(anR.g, ref.w, ref.h, x, y);
@@ -823,7 +929,7 @@ async function run(imgs, opts, log, progress) {
   const hpS = 1.5 * u, objThr = anR.thr;
   // reference for lokal justering: en hurtig global gråtonestak (mindre støj end ét billede)
   let refHP = null; const frameOutGs = {};
-  if (doLocal) {
+  if (prePass) {
     const sg = new Float32Array(W * H), sw = new Float32Array(W * H);
     for (const fr of usedF) {
       const img = imgs[fr.i], an = ans[fr.i], fOutG = new Float32Array(W * H), valid = new Uint8Array(W * H);
@@ -837,12 +943,30 @@ async function run(imgs, opts, log, progress) {
       let g = 1, o = 0;
       if (A.length > 200) { const a0 = percentile(A, 3), a1 = percentile(A, 99.5), b0 = percentile(B, 3), b1 = percentile(B, 99.5); g = (b1 - b0) / Math.max(1e-3, a1 - a0); o = b0 - g * a0; }
       for (let k = 0; k < W * H; k++) if (valid[k]) { fOutG[k] = fOutG[k] * g + o; sg[k] += fOutG[k]; sw[k] += 1; }
-      frameOutGs[fr.i] = { g: fOutG, valid };
+      if (doLocal) frameOutGs[fr.i] = { g: fOutG, valid };
+      if (lokal) qMaps[fr.i] = localQuality(fOutG, valid, W, H, qTile, qStep, 0.8 * u);
       await tick();
     }
     for (let k = 0; k < W * H; k++) sg[k] = sw[k] > 0 ? sg[k] / sw[k] : refOutG[k];
     refHP = highpass(sg, W, H, hpS);
   }
+  // lokal udvælgelse: i hvert kvalitetsfelt beholdes de localKeep skarpeste billeder (vægt 1, blødt overgang via bilineær interpolation)
+  const lw = {};
+  if (lokal) {
+    const ids = usedF.map(f => f.i).filter(i => qMaps[i]); const Q0 = qMaps[ids[0]];
+    if (Q0) {
+      const nT = Q0.q.length, kKeep = Math.min(ids.length, Math.max(5, Math.round(localKeep * ids.length)));
+      for (const i of ids) lw[i] = new Float32Array(nT);
+      for (let t = 0; t < nT; t++) {
+        const arr = ids.map(i => [qMaps[i].q[t], i]).filter(a => a[0] >= 0).sort((a, b) => b[0] - a[0]);
+        if (!arr.length) { for (const i of ids) lw[i][t] = 1; continue; }
+        const top = arr[0][0] || 1;
+        arr.slice(0, kKeep).forEach(([v, i]) => { lw[i][t] = 0.5 + 0.5 * v / top; });
+      }
+      for (const i of ids) { let c = 0; for (const v of lw[i]) if (v > 0) c++; const fr = frames.find(f => f.i === i); fr.info += ' · bedst i ' + Math.round(100 * c / nT) + ' % af felterne'; }
+    }
+  }
+  const lwAt = (i, X, Y) => { const L = lw[i], Q = qMaps[i]; if (!L) return 1; let a = (X - Q.tile / 2) / Q.step, b = (Y - Q.tile / 2) / Q.step; a = Math.max(0, Math.min(Q.gx - 1.001, a)); b = Math.max(0, Math.min(Q.gy - 1.001, b)); const i0 = a | 0, j0 = b | 0, fa = a - i0, fb = b - j0, k = j0 * Q.gx + i0, i1 = Math.min(i0 + 1, Q.gx - 1) - i0, j1 = (Math.min(j0 + 1, Q.gy - 1) - j0) * Q.gx; return (L[k] * (1 - fa) + L[k + i1] * fa) * (1 - fb) + (L[k + j1] * (1 - fa) + L[k + j1 + i1] * fa) * fb; };
   const useStackRef = opts.stackRef != null ? opts.stackRef : false, refHP1 = doLocal ? highpass(refOutG, W, H, hpS) : null;
   // akkumulering
   const acc = new Float32Array(W * H * 3), wsum = new Float32Array(W * H), refOut = new Float32Array(W * H * 3);
@@ -860,7 +984,7 @@ async function run(imgs, opts, log, progress) {
         if (!validR[(Y | 0) * W + (X | 0)]) continue;
         if (mode !== 'stars' && refOutG[(Y | 0) * W + (X | 0)] < objThr) continue;
         const q = applyT(T, x, y); if (!inFrame(an.fi, q[0], q[1])) continue;
-        const r1 = new Float64Array(3); if (!bicubicRGB(ref, x, y, r1) || !bicubicRGB(img, q[0], q[1], rgb)) continue;
+        const r1 = new Float64Array(3); if (!sampleRGB(ref, x, y, r1) || !sampleRGB(img, q[0], q[1], rgb)) continue;
         for (let c = 0; c < 3; c++) { A[c].push(rgb[c]); B[c].push(r1[c]); }
       }
       if (A[0].length > 500) {
@@ -883,7 +1007,7 @@ async function run(imgs, opts, log, progress) {
       fr.info += ' · lokal: ' + F.nTiles + ' felter, 95 % ≤ ' + (F.p95 / u).toFixed(2) + ' px';
       await tick();
     }
-    const wF = mode === 'stars' ? 1 : fr.sharp;
+    const wF = mode === 'stars' ? 1 : lokal ? 1 : fr.sharp, hasLW = lokal && !!lw[fr.i];
     const isRef = fr.i === ri;
     for (let Y = 0; Y < H; Y++) {
       for (let X = 0; X < W; X++) {
@@ -892,8 +1016,9 @@ async function run(imgs, opts, log, progress) {
         if (F) { const d = fieldAt(F, X, Y); px += d[0]; py += d[1]; }
         const [x, y] = toRef(px, py), q = applyT(T, x, y);
         const ew = edgeWeight(an.fi, img.w, img.h, q[0], q[1]); if (ew <= 0) continue;
-        if (!bicubicRGB(img, q[0], q[1], rgb)) continue;
-        const ww = wF * ew;
+        const lwv = hasLW ? lwAt(fr.i, X, Y) : 1; if (lwv <= 0 && !isRef) continue;
+        if (!sampleRGB(img, q[0], q[1], rgb)) continue;
+        const ww = wF * ew * Math.max(lwv, isRef ? 1e-3 : 0);
         for (let c = 0; c < 3; c++) { const v = rgb[c] * gain[c] + off[c]; acc[k * 3 + c] += v * ww; if (isRef) refOut[k * 3 + c] = rgb[c]; }
         wsum[k] += ww;
       }
@@ -911,7 +1036,7 @@ async function run(imgs, opts, log, progress) {
   if (nUsed < 2) warnings.push({ code: 'single' });
   const failed = frames.filter(f => !f.used && f.T === null && f.align === false).length;
   if (failed) warnings.push({ code: 'noalign', n: failed });
-  return { mode, W, H, u, out, ref: refOut, frames, ri, warnings };
+  return { mode, method, interp, W, H, u, out, ref: refOut, frames, ri, warnings };
 }
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // skærpning: to-skala unsharp mask på RGB-float
@@ -926,7 +1051,51 @@ function sharpen(rgb, W, H, s1, a1, s2, a2) {
   }
   return out;
 }
-return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d != null) MAXR = d; }, run, sharpen, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
+// ---------- efterbehandling ----------
+// wavelets (à trous med B3-spline, som i RegiStax): billedet deles i lag med detaljer af stigende størrelse (1, 2, 4, 8, 16, 32 px);
+// hvert lag forstærkes med sin egen faktor, og støj i de fineste lag dæmpes med en blød tærskel.
+function atrous(x, W, H, j) {
+  const s = 1 << j, h = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16], t = new Float32Array(W * H), o = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) { let v = 0; for (let k = -2; k <= 2; k++) { let xx = X + k * s; xx = xx < 0 ? -xx : xx >= W ? 2 * W - 2 - xx : xx; xx = Math.max(0, Math.min(W - 1, xx)); v += h[k + 2] * x[y * W + xx]; } t[y * W + X] = v; }
+  for (let y = 0; y < H; y++) for (let X = 0; X < W; X++) { let v = 0; for (let k = -2; k <= 2; k++) { let yy = y + k * s; yy = yy < 0 ? -yy : yy >= H ? 2 * H - 2 - yy : yy; yy = Math.max(0, Math.min(H - 1, yy)); v += h[k + 2] * t[yy * W + X]; } o[y * W + X] = v; }
+  return o;
+}
+function waveletSharpen(rgb, W, H, gains, denoise) {
+  const L = gains.length, out = new Float32Array(rgb.length), ch = new Float32Array(W * H);
+  const noiseF = [1, 0.27, 0.12, 0.06, 0.03, 0.015]; // relativ støj i lag j for hvid støj (B3-spline)
+  let sigma = null;
+  for (let c = 0; c < 3; c++) {
+    for (let k = 0; k < W * H; k++) ch[k] = rgb[k * 3 + c];
+    let cur = ch; const res = new Float32Array(W * H);
+    for (let j = 0; j < L; j++) {
+      const nxt = atrous(cur, W, H, j), wj = new Float32Array(W * H);
+      for (let k = 0; k < W * H; k++) wj[k] = cur[k] - nxt[k];
+      if (j === 0 && sigma === null) { const a = new Float32Array(Math.min(W * H, 200000)); for (let i = 0; i < a.length; i++) a[i] = Math.abs(wj[Math.floor(i * W * H / a.length)]); a.sort(); sigma = a[a.length >> 1] / 0.6745; }
+      const thr = denoise * sigma * (noiseF[j] || 0.01) * 3;
+      for (let k = 0; k < W * H; k++) { let v = wj[k]; if (thr > 0) v = Math.sign(v) * Math.max(0, Math.abs(v) - thr); res[k] += gains[j] * v; }
+      cur = nxt;
+    }
+    for (let k = 0; k < W * H; k++) out[k * 3 + c] = cur[k] + res[k];
+  }
+  return out;
+}
+// Richardson–Lucy-dekonvolution med en gaussisk PSF (σ i px): u ← u · K⊛(d / K⊛u). Dæmpet, så støj ikke vokser ukontrolleret.
+function deconvolveRL(rgb, W, H, sigmaPSF, iters) {
+  const out = new Float32Array(rgb.length), d = new Float32Array(W * H);
+  for (let c = 0; c < 3; c++) {
+    let mn = Infinity; for (let k = 0; k < W * H; k++) { d[k] = rgb[k * 3 + c]; if (d[k] < mn) mn = d[k]; }
+    const off = 1 - Math.min(0, mn); for (let k = 0; k < W * H; k++) d[k] += off;
+    let u = Float32Array.from(d);
+    for (let it = 0; it < iters; it++) {
+      const Ku = blur(u, W, H, sigmaPSF), r = new Float32Array(W * H);
+      for (let k = 0; k < W * H; k++) r[k] = Math.max(0.5, Math.min(2, d[k] / Math.max(1e-6, Ku[k])));
+      const Kr = blur(r, W, H, sigmaPSF); for (let k = 0; k < W * H; k++) u[k] *= Kr[k];
+    }
+    for (let k = 0; k < W * H; k++) out[k * 3 + c] = u[k] - off;
+  }
+  return out;
+}
+return { FIELD, setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a, b, c, d) => { PL1 = a; PL2 = b; if (c != null) PW = c; if (d != null) MAXR = d; }, run, sharpen, waveletSharpen, deconvolveRL, toGray, blur, phaseCorr, analyse, detectStars, matchStars, fitSim, applyT };
 })();
 
 
@@ -943,7 +1112,7 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
     $('lang').textContent = lang === 'da' ? 'English' : 'Dansk';
     document.title = T('Stakke-app · Michael H. Grant', 'Stacking app · Michael H. Grant');
     if (state.res) { renderTable(); renderWarn(); }
-    updCount(); renderThumbs(); tileNote();
+    updCount(); renderThumbs(); tileNote(); methodNote(); if (state.res) postUI();
   }
   $('lang').onclick = () => { lang = lang === 'da' ? 'en' : 'da'; applyLang(); };
 
@@ -1301,6 +1470,7 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
       if (lv === 'on') opts.local = true; else if (lv === 'off') opts.local = false;
       if (+$('tile').value) opts.tile = +$('tile').value;
       if (+keep.value) opts.keepFrac = +keep.value / 100;
+      opts.method = $('method').value; opts.interp = $('interp').value;
       const res = await SC.run(state.imgs, opts, () => {}, (p, s) => { $('prog').value = p; status((names[s] || s) + ' … ' + Math.round(p * 100) + ' %'); });
       res.names = state.imgs.map(i => i.name);
       res.times = res.names.map(parseTime);
@@ -1311,11 +1481,14 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
       state.res = res;
       const u = res.u, d = res.mode === 'moon' ? [1.0, 1.0, 3.0, 0.5] : res.mode === 'planet' ? [0.8, 1.3, 2.0, 0.6] : [1.0, 0.3, 3.0, 0];
       $('s1').value = d[0]; $('a1').value = d[1]; $('s2').value = d[2]; $('a2').value = d[3];
+      const wv = res.mode === 'moon' ? [2.6, 2.2, 1.6, 1.2, 1] : res.mode === 'planet' ? (u > 1 ? [1.3, 3.0, 2.6, 1.8, 1.2] : [3.0, 2.6, 1.8, 1.2, 1]) : [1.8, 1.4, 1.1, 1, 1];
+      wv.forEach((g, i) => { $('w' + (i + 1)).value = g; }); $('dn').value = res.mode === 'moon' ? 0.3 : 0.6;
+      $('psf').value = res.mode === 'moon' ? 1.3 : res.mode === 'planet' ? 2.0 : 1.0; $('it').value = res.mode === 'moon' ? 15 : res.mode === 'planet' ? 25 : 10;
       const used = res.frames.filter(f => f.used).length;
-      status(T('Færdig på ', 'Done in ') + ((performance.now() - t0) / 1000).toFixed(1) + ' s · ' + T('motiv: ', 'subject: ') + modeName(res.mode) + ' · ' + used + T(' af ', ' of ') + res.frames.length + T(' billeder brugt', ' frames used'));
+      status(T('Færdig på ', 'Done in ') + ((performance.now() - t0) / 1000).toFixed(1) + ' s · ' + T('motiv: ', 'subject: ') + modeName(res.mode) + ' · ' + used + T(' af ', ' of ') + res.frames.length + T(' billeder brugt', ' frames used') + ' · ' + (res.method === 'lokal' ? T('lokal udvælgelse', 'local selection') : T('standard', 'standard')) + ', ' + (res.interp === 'bicubic' ? T('bikubisk', 'bicubic') : 'Lanczos-3'));
       $('resultCard').classList.remove('hidden');
       $('dims').textContent = res.W + ' × ' + res.H + ' px' + (u > 1 ? T(' (forstørret ', ' (upsampled ') + u + '×)' : '');
-      renderTable(); renderWarn(); resharpen(); show('stack');
+      renderTable(); renderWarn(); postUI(); resharpen(); show('stack');
       $('resultCard').scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
       console.error(e); status(T('Fejl: ', 'Error: ') + e.message);
@@ -1361,7 +1534,7 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
     const r = state.res; if (!r) return;
     let h = '<tr><th>#</th><th>' + T('Fil', 'File') + '</th><th>' + T('Tid', 'Time') + '</th><th>' + T('Skarphed', 'Sharpness') + '</th><th>' + T('Brugt', 'Used') + '</th><th>' + T('Justering', 'Alignment') + '</th></tr>';
     for (const f of r.frames) {
-      const info = lang === 'da' ? f.info : f.info.replace('motivet har en anden størrelse end i de andre billeder – fravalgt', 'subject has a different size from the other frames – rejected').replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('meget dårligere match end de andre, fravalgt', 'much poorer match than the others, rejected').replace('for svag, fravalgt', 'too weak, rejected');
+      const info = lang === 'da' ? f.info : f.info.replace('motivet har en anden størrelse end i de andre billeder – fravalgt', 'subject has a different size from the other frames – rejected').replace('reference', 'reference').replace('fravalgt', 'rejected').replace('drejning', 'rotation').replace('skala', 'scale').replace('korrelation', 'correlation').replace('lokal', 'local').replace('felter', 'tiles').replace('stjerner', 'stars').replace('rest', 'residual').replace('ingen stjernematch', 'no star match').replace('meget dårligere match end de andre, fravalgt', 'much poorer match than the others, rejected').replace('for svag, fravalgt', 'too weak, rejected').replace('bedst i', 'best in').replace('af felterne', 'of the tiles');
       h += '<tr><td>' + (f.i + 1) + '</td><td>' + esc(r.names[f.i]) + (f.i === r.ri ? ' ★' : '') + '</td><td>' + (r.times && r.times[f.i] ? r.times[f.i].toTimeString().slice(0, 8) : '–') + '</td><td>' + Math.round(f.sharp * 100) + ' %</td><td class="' + (f.used ? 'ok' : 'no') + '">' + (f.used ? '✓' : '–') + '</td><td>' + esc(info) + '</td></tr>';
     }
     $('ftab').innerHTML = h;
@@ -1369,8 +1542,17 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   // ---------- visning og skærpning ----------
-  ['a1', 's1', 'a2', 's2', 'st'].forEach(id => { $(id).addEventListener('input', () => { lbl(); clearTimeout(state.tm); state.tm = setTimeout(resharpen, 120); }); });
-  function lbl() { $('stv').textContent = +$('st').value ? $('st').value : T('ingen', 'none'); $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; }
+  ['a1', 's1', 'a2', 's2', 'st', 'w1', 'w2', 'w3', 'w4', 'w5', 'dn', 'psf', 'it'].forEach(id => { $(id).addEventListener('input', () => { lbl(); clearTimeout(state.tm); state.tm = setTimeout(resharpen, 120); }); });
+  function lbl() { $('stv').textContent = +$('st').value ? $('st').value : T('ingen', 'none'); $('a1v').textContent = $('a1').value; $('s1v').textContent = $('s1').value; $('a2v').textContent = $('a2').value; $('s2v').textContent = $('s2').value; ['w1', 'w2', 'w3', 'w4', 'w5', 'dn', 'psf', 'it'].forEach(id => { $(id + 'v').textContent = $(id).value; }); }
+  function postKind() { const v = $('post').value, r = state.res; if (v !== 'auto' || !r) return v; return r.mode === 'moon' ? 'rl' : r.mode === 'planet' ? 'wv' : 'us'; }
+  function postUI() {
+    const k = postKind(); ['us', 'wv', 'rl'].forEach(g => $('g_' + g).classList.toggle('hidden', k !== g));
+    const nm = { none: T('ingen', 'none'), us: T('enkel skærpning', 'simple sharpening'), wv: 'wavelets', rl: T('dekonvolution', 'deconvolution') };
+    $('postNote').textContent = $('post').value === 'auto' ? T('Valgt: ', 'Chosen: ') + nm[k] : '';
+  }
+  $('post').onchange = () => { postUI(); resharpen(); };
+  const methodNote = () => { $('methodNote').textContent = $('method').value === 'lokal' ? T('Tager ca. dobbelt så lang tid.', 'Takes about twice as long.') : $('method').value === 'auto' ? T('Lokal udvælgelse ved Månen/Solen med mindst 30 billeder, ellers standard.', 'Local selection for the Moon/Sun with at least 30 frames, otherwise standard.') : ''; };
+  $('method').onchange = methodNote;
   function stretchArr(src) {
     const s = +$('st').value; if (!s) return src;
     const k = Math.pow(2, s * 0.8), den = Math.asinh(k), o = new Float32Array(src.length);
@@ -1382,7 +1564,13 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
     for (let i = 0; i < src.length; i++) { const x = Math.max(0, (src[i] - bp[i % 3]) * sc); o[i] = 255 * Math.asinh(k * x) / den; }
     return o;
   }
-  function sharpArr(src) { const r = state.res, u = r.u; src = stretchArr(src); return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value); }
+  function sharpArr(src) {
+    const r = state.res, u = r.u; src = stretchArr(src); const k = postKind();
+    if (k === 'none') return src;
+    if (k === 'wv') return SC.waveletSharpen(src, r.W, r.H, [1, 2, 3, 4, 5].map(i => +$('w' + i).value).concat([1]), +$('dn').value);
+    if (k === 'rl') return SC.deconvolveRL(src, r.W, r.H, +$('psf').value * u, +$('it').value);
+    return SC.sharpen(src, r.W, r.H, +$('s1').value * u, +$('a1').value, +$('s2').value * u, +$('a2').value);
+  }
   function resharpen() { lbl(); if (!state.res) return; state.sharp = { stack: sharpArr(state.res.out), ref: null }; show(state.view); }
   function toImageData(arr, W, H) {
     const id = new ImageData(W, H), d = id.data;
@@ -1440,7 +1628,7 @@ return { setField: (m, d) => { FIELD.mode = m; FIELD.deg = d || 4; }, setPL: (a,
   if (location.protocol === 'file:') { $('dl').classList.add('hidden'); }
   const tileNote = () => { const t = +$('tile').value; $('tile').disabled = $('local').value === 'off'; $('tileNote').textContent = $('local').value === 'off' ? T('(bruges kun ved lokal justering)', '(used only with local alignment)') : t ? T('Mindre = følger finere uro, men mere usikkert. Større = sikrere, men grovere.', 'Smaller = follows finer turbulence but less certain. Larger = more reliable but coarser.') : ''; };
   $('tile').onchange = tileNote; $('local').onchange = tileNote;
-  applyLang(); keep.oninput(); tileNote();
+  applyLang(); keep.oninput(); tileNote(); methodNote();
   window.__stak = state; // til test
 })();
 </script>
