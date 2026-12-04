@@ -183,7 +183,10 @@
     // "optik.html": "optik-en.html",
   };
 
-  var ORIGIN = "https://michaelhgrant.github.io";
+  // Sitets egen adresse. Siden flytningen til mhgfysik.dk ligger siderne i roden
+  // (fx /bio-leggett.html). Google Translate skal derfor hente fra mhgfysik.dk –
+  // michaelhgrant.github.io/bio-leggett.html findes ikke og giver 404.
+  var ORIGIN = "https://mhgfysik.dk";
   var KEY = "nfkm-lang";
   var loc = window.location;
   var onGoogle = /\.translate\.goog$/.test(loc.hostname);
