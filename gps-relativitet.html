@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPS og relativitetsteorien · Michael H. Grant</title>
+<meta name="description" content="Hvorfor går urene i GPS-satellitterne 38 mikrosekunder for hurtigt hver dag? Regn selv på speciel og almen relativitetsteori for en satellit i valgfri højde.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#08080f;--bg-soft:#0f0f1c;--bg-card:#14142a;--border:#2a2a40;--text:#e8e4d8;--text-muted:#8b8ba0;--text-dim:#5e5e75;--gold:#c9a961;--blue:#6b8acf;--violet:#8a7ab8;--red:#e0503c;--green:#4fb07a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Manrope',sans-serif;background:var(--bg);color:var(--text);line-height:1.65;font-weight:300;font-size:16px}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 16px 64px}
+.eyebrow{font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:1rem}
+.eyebrow a{color:inherit;text-decoration:none}
+h1{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.05;margin-bottom:.6rem;background:linear-gradient(135deg,#fff 0%,#c9a961 55%,#8a7ab8 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.35rem;color:var(--text-muted);margin-bottom:1.2rem}
+h2{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:2rem;color:var(--gold);margin:2.4rem 0 .8rem}
+p,li{max-width:72ch} p{margin:0 0 1rem} ul{margin:0 0 1rem 1.4rem}
+a{color:var(--gold)} strong{color:#fff;font-weight:600}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:1.1rem;margin:1.2rem 0}
+.ctl{display:flex;flex-direction:column;font-size:.85rem;color:var(--text-muted);margin:.4rem 0 1rem}
+.ctl span{color:var(--text)} .ctl input{width:100%;accent-color:var(--gold)}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 1rem}
+.row button{background:var(--bg-soft);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:.35rem .9rem;font:inherit;font-size:.85rem;cursor:pointer}
+.row button.on{border-color:var(--gold);color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem}
+.box{background:var(--bg-soft);border:1px solid var(--border);border-radius:10px;padding:.7rem .9rem}
+.box .l{font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text-muted)}
+.box .v{font-size:1.5rem;font-weight:600}
+.v.g{color:var(--green)} .v.r{color:var(--red)} .v.y{color:var(--gold)}
+canvas{width:100%;display:block;border-radius:10px;background:#05050b;border:1px solid var(--border)}
+.formula{font-family:'Cormorant Garamond',serif;font-size:1.25rem;color:#fff;text-align:center;margin:.6rem 0 1rem}
+footer{margin-top:3rem;color:var(--text-dim);font-size:.85rem;border-top:1px solid var(--border);padding-top:1rem}
+</style>
+</head>
+<body><div class="wrap">
+<div class="eyebrow"><a href="index.html">mhgfysik.dk</a> · Astronomi · Relativitetsteori</div>
+<h1>GPS og relativitetsteorien</h1>
+<div class="sub">Hvorfor går urene i rummet for hurtigt?</div>
+<p>En GPS-modtager finder sin position ud fra, hvor længe signalerne fra mindst fire satellitter har været undervejs. Lyset tilbagelægger 30 cm på en milliardtedel sekund, så urene i satellitterne skal gå utroligt præcist. Men ure i rummet går ikke som ure på Jorden:</p>
+<ul><li><strong>Speciel relativitet:</strong> Satellitten bevæger sig, så dens ur går <em>langsommere</em>.</li>
+<li><strong>Almen relativitet:</strong> Satellitten er højt oppe i et svagere tyngdefelt, så dens ur går <em>hurtigere</em>.</li></ul>
+
+<div class="card">
+<div class="row" id="presets">
+<button data-h="420">ISS (420 km)</button><button data-h="20200" class="on">GPS (20 200 km)</button><button data-h="23222">Galileo (23 222 km)</button><button data-h="35786">Geostationær</button>
+</div>
+<label class="ctl">Højde over jordoverfladen: <span id="hv"></span><input id="h" type="range" min="200" max="40000" step="10" value="20200"></label>
+<div class="grid">
+<div class="box"><div class="l">Fart i banen</div><div class="v" id="v"></div></div>
+<div class="box"><div class="l">Omløbstid</div><div class="v" id="T"></div></div>
+<div class="box"><div class="l">Farten (speciel)</div><div class="v r" id="sr"></div></div>
+<div class="box"><div class="l">Tyngden (almen)</div><div class="v g" id="gr"></div></div>
+<div class="box"><div class="l">I alt pr. døgn</div><div class="v y" id="net"></div></div>
+<div class="box"><div class="l">Positionsfejl pr. døgn</div><div class="v y" id="err"></div></div>
+</div>
+</div>
+
+<div class="card">
+<canvas id="cv" width="960" height="300"></canvas>
+<p style="font-size:.88rem;color:var(--text-muted);margin-top:.6rem">Ure, der går i takt fra start. Animationen viser, hvor meget satellittens ur løber fra et ur på jorden – én animationssekund svarer til ét døgn. Den grønne pil er tyngdefeltets bidrag, den røde fartens.</p>
+</div>
+
+<h2>Formlerne</h2>
+<p>For en cirkelbane med radius <em>r</em> er farten v = √(GM/r). For små hastigheder taber et ur i bevægelse den relative mængde</p>
+<div class="formula">Δt/t ≈ v² / (2c²)</div>
+<p>Et ur højere oppe i tyngdefeltet vinder den relative mængde</p>
+<div class="formula">Δt/t = (GM/c²) · (1/R − 1/r)</div>
+<p>Her er GM = 3,986 · 10¹⁴ m³/s², R = 6371 km og c = 2,998 · 10⁸ m/s. Ganges med 86 400 s, får man tidsforskellen pr. døgn, og ganges den med lysets fart, får man den fejl i afstanden, GPS'en ville lave. Prøv at finde den højde, hvor de to effekter ophæver hinanden!</p>
+<p>Urene i GPS-satellitterne stilles derfor til at gå 4,5 · 10⁻¹⁰ for langsomt, inden de sendes op. Den første prøvesatellit i 1977 havde en kontakt, så man kunne slå korrektionen til og fra – og uden den drev uret præcis, som Einstein havde forudsagt.</p>
+<p>Fra bogen <em>Astronomi</em>, kapitel 17.</p>
+<footer>© Michael H. Grant · Grenaa · <a href="index.html">mhgfysik.dk</a> · CC BY 4.0. Beregningen ser bort fra Jordens rotation og banernes excentricitet.</footer>
+</div>
+<script>
+const GM=3.986e14,R=6.371e6,c=2.998e8,D=86400;
+const h=document.getElementById('h');
+function fmt(x,d){return x.toFixed(d).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ')}
+let st={sr:0,gr:0};
+function calc(){
+ const hh=+h.value*1e3, r=R+hh, v=Math.sqrt(GM/r), T=2*Math.PI*r/v;
+ const sr=-v*v/(2*c*c)*D*1e6, gr=GM/(c*c)*(1/R-1/r)*D*1e6, net=sr+gr;
+ st={sr,gr};
+ document.getElementById('hv').textContent=fmt(+h.value,0)+' km';
+ document.getElementById('v').textContent=fmt(v/1e3,2)+' km/s';
+ document.getElementById('T').textContent=T<36000?fmt(T/60,0)+' min':fmt(T/3600,1)+' timer';
+ document.getElementById('sr').textContent=fmt(sr,1)+' µs';
+ document.getElementById('gr').textContent='+'+fmt(gr,1)+' µs';
+ document.getElementById('net').textContent=(net>=0?'+':'')+fmt(net,1)+' µs';
+ document.getElementById('err').textContent=fmt(Math.abs(net)*1e-6*c/1e3,1)+' km';
+ document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',+b.dataset.h==+h.value));
+}
+h.oninput=calc;
+document.querySelectorAll('#presets button').forEach(b=>b.onclick=()=>{h.value=b.dataset.h;calc();t0=performance.now()});
+calc();
+const cv=document.getElementById('cv'),x=cv.getContext('2d');let t0=performance.now();
+function clock(cx,cy,rad,frac,label,col){
+ x.strokeStyle='#2a2a40';x.lineWidth=3;x.beginPath();x.arc(cx,cy,rad,0,7);x.stroke();
+ for(let i=0;i<12;i++){const a=i/12*2*Math.PI;x.beginPath();x.moveTo(cx+Math.sin(a)*rad*.85,cy-Math.cos(a)*rad*.85);x.lineTo(cx+Math.sin(a)*rad*.95,cy-Math.cos(a)*rad*.95);x.stroke()}
+ const a=frac*2*Math.PI;x.strokeStyle=col;x.lineWidth=4;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.sin(a)*rad*.8,cy-Math.cos(a)*rad*.8);x.stroke();
+ x.fillStyle='#e8e4d8';x.font='600 16px Manrope';x.textAlign='center';x.fillText(label,cx,cy+rad+24);
+}
+function draw(now){
+ const days=(now-t0)/1000; x.clearRect(0,0,cv.width,cv.height);
+ const net=(st.sr+st.gr)*days; // µs
+ clock(150,130,85,(days%1),'Ur på jorden','#6b8acf');
+ clock(410,130,85,(days%1)+net*1e-6/D*1e5,'Ur i satellitten','#c9a961');
+ x.textAlign='left';x.fillStyle='#8b8ba0';x.font='15px Manrope';
+ x.fillText('Forløbet tid: '+fmt(days,1)+' døgn',560,60);
+ x.fillStyle='#c9a961';x.font='600 28px Manrope';x.fillText((net>=0?'+':'')+fmt(net,1)+' µs',560,105);
+ x.fillStyle='#8b8ba0';x.font='15px Manrope';x.fillText('Positionsfejl: '+fmt(Math.abs(net)*1e-6*c/1e3,1)+' km',560,140);
+ const sc=3; let y=190;
+ x.fillStyle='#4fb07a';x.fillRect(560,y,Math.min(380,st.gr*sc),14);x.fillStyle='#8b8ba0';x.fillText('tyngde +'+fmt(st.gr,1)+' µs/døgn',560,y+34);
+ x.fillStyle='#e0503c';x.fillRect(560,y+48,Math.min(380,-st.sr*sc),14);x.fillText('fart '+fmt(st.sr,1)+' µs/døgn',560,y+82);
+ x.font='12px Manrope';x.fillStyle='#5e5e75';x.fillText('(satellitturets viser viser tidsforskellen 100 000 gange forstørret)',150,290);
+ requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body></html>

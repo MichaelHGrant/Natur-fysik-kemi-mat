@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hohmann-baner: Den billigste vej til Mars · Michael H. Grant</title>
+<meta name="description" content="Se et rumskib flyve fra Jorden til Mars ad en Hohmann-bane, og regn selv Δv og rejsetid for baner om Jorden og Solen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#08080f;--bg-soft:#0f0f1c;--bg-card:#14142a;--border:#2a2a40;--text:#e8e4d8;--text-muted:#8b8ba0;--text-dim:#5e5e75;--gold:#c9a961;--blue:#6b8acf;--red:#e0503c}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Manrope',sans-serif;background:var(--bg);color:var(--text);line-height:1.65;font-weight:300;font-size:16px}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 16px 64px}
+.eyebrow{font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:1rem}
+.eyebrow a{color:inherit;text-decoration:none}
+h1{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.05;margin-bottom:.6rem;background:linear-gradient(135deg,#fff 0%,#c9a961 55%,#8a7ab8 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.35rem;color:var(--text-muted);margin-bottom:1.2rem}
+h2{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:2rem;color:var(--gold);margin:2.4rem 0 .8rem}
+p,li{max-width:72ch} p{margin:0 0 1rem}
+a{color:var(--gold)} strong{color:#fff;font-weight:600}
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:1.1rem;margin:1.2rem 0}
+canvas{width:100%;display:block;border-radius:10px;background:#05050b;border:1px solid var(--border)}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.7rem 0}
+.row button{background:var(--bg-soft);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:.35rem .9rem;font:inherit;font-size:.85rem;cursor:pointer}
+.row button.on{border-color:var(--gold);color:var(--gold)}
+.ctls{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.4rem 1.2rem}
+.ctl{display:flex;flex-direction:column;font-size:.85rem;color:var(--text-muted)}
+.ctl span{color:var(--text)} .ctl input{width:100%;accent-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.8rem;margin-top:.8rem}
+.box{background:var(--bg-soft);border:1px solid var(--border);border-radius:10px;padding:.6rem .8rem}
+.box .l{font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text-muted)}
+.box .v{font-size:1.3rem;font-weight:600;color:var(--gold)}
+.formula{font-family:'Cormorant Garamond',serif;font-size:1.25rem;color:#fff;text-align:center;margin:.6rem 0 1rem}
+footer{margin-top:3rem;color:var(--text-dim);font-size:.85rem;border-top:1px solid var(--border);padding-top:1rem}
+</style>
+</head>
+<body><div class="wrap">
+<div class="eyebrow"><a href="index.html">mhgfysik.dk</a> · Astronomi · Rumfart</div>
+<h1>Hohmann-baner</h1>
+<div class="sub">Den billigste vej fra én bane til en anden</div>
+<p>Walter Hohmann viste i 1925, at den bane, der kræver mindst brændstof mellem to cirkelbaner, er en halv ellipse, der lige rører begge. Man giver et skub fremad i den inderste bane (Δv₁), flyver en halv omgang og giver endnu et skub i den yderste bane (Δv₂).</p>
+
+<div class="card">
+<div class="row" id="mode"><button data-m="mars" class="on">Jorden → Mars</button><button data-m="venus">Jorden → Venus</button><button data-m="geo">Lav jordbane → geostationær</button></div>
+<canvas id="cv" width="960" height="560"></canvas>
+<div class="row"><button id="go">▶ Afrejse</button><button id="reset">Nulstil</button></div>
+<div class="grid">
+<div class="box"><div class="l">Halv storakse a</div><div class="v" id="a"></div></div>
+<div class="box"><div class="l">Δv₁</div><div class="v" id="dv1"></div></div>
+<div class="box"><div class="l">Δv₂</div><div class="v" id="dv2"></div></div>
+<div class="box"><div class="l">Rejsetid</div><div class="v" id="tt"></div></div>
+<div class="box" id="leadbox"><div class="l">Målet foran ved afrejse</div><div class="v" id="lead"></div></div>
+</div>
+</div>
+
+<h2>Regn selv</h2>
+<div class="card">
+<div class="ctls">
+<label class="ctl">Startbanens højde over jordoverfladen: <span id="h1v"></span><input id="h1" type="range" min="200" max="2000" step="10" value="300"></label>
+<label class="ctl">Målbanens højde: <span id="h2v"></span><input id="h2" type="range" min="400" max="384000" step="100" value="35786"></label>
+</div>
+<div class="grid">
+<div class="box"><div class="l">Δv₁</div><div class="v" id="c1"></div></div>
+<div class="box"><div class="l">Δv₂</div><div class="v" id="c2"></div></div>
+<div class="box"><div class="l">I alt</div><div class="v" id="ct"></div></div>
+<div class="box"><div class="l">Rejsetid</div><div class="v" id="ctt"></div></div>
+</div>
+</div>
+<p>Farten et sted i en ellipsebane findes med vis-viva-ligningen</p>
+<div class="formula">v = √( GM (2/r − 1/a) ),   a = (r₁ + r₂)/2,   t = π √(a³/GM)</div>
+<p>Til Mars tager rejsen 259 døgn, og Mars skal stå 44° foran Jorden ved afrejsen. Den stilling gentager sig hver 780. døgn – derfor sendes marssonder af sted i bølger.</p>
+<p>Fra bogen <em>Astronomi</em>, kapitel 15.</p>
+<footer>© Michael H. Grant · Grenaa · <a href="index.html">mhgfysik.dk</a> · CC BY 4.0. Planeternes baner er regnet som cirkler i samme plan.</footer>
+</div>
+<script>
+const AU=1.496e11,GMs=1.327e20,GMe=3.986e14,Re=6.371e6,DAY=86400;
+function fmt(x,d){return x.toFixed(d).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ')}
+function hohmann(r1,r2,GM){const a=(r1+r2)/2;const v1=Math.sqrt(GM/r1),v2=Math.sqrt(GM/r2);const vp=Math.sqrt(GM*(2/r1-1/a)),va=Math.sqrt(GM*(2/r2-1/a));return {a,dv1:Math.abs(vp-v1),dv2:Math.abs(v2-va),t:Math.PI*Math.sqrt(a**3/GM)}}
+const M={mars:{r1:AU,r2:1.524*AU,GM:GMs,T1:365.25,T2:687,c1:'#6b8acf',c2:'#e0503c',n1:'Jorden',n2:'Mars',sun:true},
+ venus:{r1:AU,r2:0.723*AU,GM:GMs,T1:365.25,T2:224.7,c1:'#6b8acf',c2:'#e8c46a',n1:'Jorden',n2:'Venus',sun:true},
+ geo:{r1:Re+300e3,r2:42164e3,GM:GMe,T1:null,T2:null,c1:'#aaa',c2:'#c9a961',n1:'300 km',n2:'GEO',sun:false}};
+let mode='mars',t=0,run=false,last=0;
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+function info(){const m=M[mode],H=hohmann(m.r1,m.r2,m.GM);
+ document.getElementById('a').textContent=m.sun?fmt(H.a/AU,3)+' AE':fmt(H.a/1e3,0)+' km';
+ document.getElementById('dv1').textContent=fmt(H.dv1/1e3,2)+' km/s';
+ document.getElementById('dv2').textContent=fmt(H.dv2/1e3,2)+' km/s';
+ document.getElementById('tt').textContent=m.sun?fmt(H.t/DAY,0)+' døgn':fmt(H.t/3600,1)+' timer';
+ const lb=document.getElementById('leadbox');
+ if(m.sun){const lead=180-H.t/DAY*360/m.T2;document.getElementById('lead').textContent=fmt(lead,1)+'°';lb.style.display=''}else lb.style.display='none';
+ return H}
+function draw(now){
+ const dt=last?(now-last)/1000:0;last=now;const m=M[mode],H=info();
+ if(run){t+=dt/6;if(t>=1){t=1;run=false}}
+ const W=cv.width,Hh=cv.height,cx=W/2,cy=Hh/2;const S=(Math.min(W,Hh)/2-30)/Math.max(m.r1,m.r2);
+ x.clearRect(0,0,W,Hh);
+ x.lineWidth=1.5;
+ x.strokeStyle=m.c1;x.beginPath();x.arc(cx,cy,m.r1*S,0,7);x.stroke();
+ x.strokeStyle=m.c2;x.beginPath();x.arc(cx,cy,m.r2*S,0,7);x.stroke();
+ if(m.sun){x.fillStyle='#f5b700';x.beginPath();x.arc(cx,cy,12,0,7);x.fill()}else{x.fillStyle='#3d7fc4';x.beginPath();x.arc(cx,cy,Re*S,0,7);x.fill()}
+ const a=H.a,e=Math.abs(m.r2-m.r1)/(m.r1+m.r2),out=m.r2>m.r1;
+ x.strokeStyle='#c9a961';x.lineWidth=2.5;x.setLineDash([]);x.beginPath();
+ for(let k=0;k<=200;k++){const th=Math.PI*k/200;const r=a*(1-e*e)/(1+(out?1:-1)*e*Math.cos(th));const px=cx+r*Math.cos(th)*S,py=cy-r*Math.sin(th)*S;k?x.lineTo(px,py):x.moveTo(px,py)}x.stroke();
+ // positions
+ const tt=H.t;const time=t*tt;
+ let ang1=0,ang2;
+ if(m.sun){const lead=Math.PI-tt/DAY*2*Math.PI/m.T2; ang1=time/DAY*2*Math.PI/m.T1; ang2=lead+time/DAY*2*Math.PI/m.T2}
+ else{ang1=time*Math.sqrt(m.GM/m.r1**3);ang2=Math.PI-tt*Math.sqrt(m.GM/m.r2**3)+time*Math.sqrt(m.GM/m.r2**3)}
+ const P=(r,an,c,rad,l)=>{const px=cx+r*Math.cos(an)*S,py=cy-r*Math.sin(an)*S;x.fillStyle=c;x.beginPath();x.arc(px,py,rad,0,7);x.fill();x.fillStyle='#e8e4d8';x.font='14px Manrope';x.fillText(l,px+10,py-10)};
+ P(m.r1,ang1,m.c1,7,m.n1);P(m.r2,ang2,m.c2,7,m.n2);
+ const th=Math.PI*t;const r=a*(1-e*e)/(1+(out?1:-1)*e*Math.cos(th));
+ x.fillStyle='#fff';x.beginPath();x.arc(cx+r*Math.cos(th)*S,cy-r*Math.sin(th)*S,4.5,0,7);x.fill();
+ x.fillStyle='#8b8ba0';x.font='15px Manrope';x.fillText(m.sun?'Dag '+fmt(time/DAY,0)+' af '+fmt(tt/DAY,0):fmt(time/3600,1)+' af '+fmt(tt/3600,1)+' timer',20,30);
+ requestAnimationFrame(draw)}
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;t=0;run=false;document.querySelectorAll('#mode button').forEach(q=>q.classList.toggle('on',q===b))});
+document.getElementById('go').onclick=()=>{if(t>=1)t=0;run=true};
+document.getElementById('reset').onclick=()=>{t=0;run=false};
+requestAnimationFrame(draw);
+const h1=document.getElementById('h1'),h2=document.getElementById('h2');
+function calc(){const r1=Re+h1.value*1e3,r2=Re+h2.value*1e3,H=hohmann(r1,r2,GMe);
+ document.getElementById('h1v').textContent=fmt(+h1.value,0)+' km';document.getElementById('h2v').textContent=fmt(+h2.value,0)+' km';
+ document.getElementById('c1').textContent=fmt(H.dv1/1e3,2)+' km/s';document.getElementById('c2').textContent=fmt(H.dv2/1e3,2)+' km/s';
+ document.getElementById('ct').textContent=fmt((H.dv1+H.dv2)/1e3,2)+' km/s';
+ document.getElementById('ctt').textContent=H.t>2*DAY?fmt(H.t/DAY,1)+' døgn':fmt(H.t/3600,1)+' timer'}
+h1.oninput=h2.oninput=calc;calc();
+</script>
+</body></html>
