@@ -1,7 +1,7 @@
 /* Flyrute – offline. Filerne gemmes i IndexedDB og ikke i Cache Storage,
  * fordi sitets egen /sw.js sletter alle andre caches, når den aktiveres.
  * Ret V, når appen ændres, så telefonerne henter den nye udgave. */
-const V = 'flyrute-3';
+const V = 'flyrute-4';
 const FILER = ['index.html', 'manifest.webmanifest', 'ikon.png'];
 const db = () => new Promise((ok, nej) => {
   const r = indexedDB.open('flyrute-filer', 1);

@@ -84,10 +84,10 @@ $('hent').onclick=async()=>{const k=$('hent'),fra=S.fra,til=S.til;k.disabled=tru
  try{const pk=[];for(let i=0;i<NP;i++)pk.push(gc(A(),B(),i/(NP-1)));
   const N={v:'wind_speed_250hPa',r:'wind_direction_250hPa',T:'temperature_250hPa',s:'cloud_cover',g:'temperature_2m',c:'weather_code',b:'wind_speed_10m'};
   const u='https://api.open-meteo.com/v1/forecast?latitude='+pk.map(p=>p[1].toFixed(2))+'&longitude='+pk.map(p=>p[0].toFixed(2))+'&hourly='+Object.values(N)+'&forecast_days=5&timeformat=unixtime&timezone=GMT';
-  const q=await fetch(u);if(!q.ok)throw 0;const j=await q.json();if(!Array.isArray(j)||j.length!=NP)throw 0;
-  X={fra,til,hentet:Date.now(),t0:j[0].hourly.time[0],n:j[0].hourly.time.length,d:j.map(o=>Object.fromEntries(Object.entries(N).map(([a,b])=>{if(!Array.isArray(o.hourly[b]))throw 0;return[a,o.hourly[b]]})))};
+  const q=await fetch(u).catch(()=>{throw Error('ingen forbindelse til tjenesten')});if(!q.ok){const f=await q.json().catch(()=>({}));throw Error('kode '+q.status+(f.reason?': '+String(f.reason).replace(/[<>&]/g,''):''))}const j=await q.json();if(!Array.isArray(j)||j.length!=NP)throw Error('uventet svar');
+  X={fra,til,hentet:Date.now(),t0:j[0].hourly.time[0],n:j[0].hourly.time.length,d:j.map(o=>Object.fromEntries(Object.entries(N).map(([a,b])=>{if(!Array.isArray(o.hourly[b]))throw Error('mangler '+b);return[a,o.hourly[b]]})))};
   try{localStorage.setItem('flyrute-vejr',JSON.stringify(X))}catch(e){besked='Vejret kunne ikke gemmes til offline brug.'}
- }catch(e){besked=navigator.onLine?'Vejrtjenesten svarede ikke. Prøv igen senere.':'Vejret kan kun hentes med internet.'}
+ }catch(e){besked=navigator.onLine?'Vejret kunne ikke hentes ('+e.message+'). Prøv igen lidt senere.':'Vejret kan kun hentes med internet.'}
  k.disabled=false;k.textContent='Hent vejr';vejrFejl=besked;opd()};
 let vejrFejl='';
 const WMO=c=>c==0?'klart':c<=2?'let skyet':c==3?'overskyet':c<=48?'tåge':c<=57?'finregn':c<=67?'regn':c<=77?'sne':c<=82?'byger':c<=86?'snebyger':'torden';
