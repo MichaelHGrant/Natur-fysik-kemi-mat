@@ -21,6 +21,7 @@ button.p{background:#f2b84b;color:#1a1405;border-color:#f2b84b;font-weight:650}
 #skift{position:absolute;left:10px;top:10px;display:flex}#skift button{background:#1d3247ee}#kort{border-radius:10px 0 0 10px}#glob{border-radius:0 10px 10px 0;margin-left:-1px}#skift [aria-pressed=true]{background:#f2b84b;color:#1a1405;font-weight:650}
 details{border-top:1px solid #3b566f;padding:4px 0;font-size:15px}summary{min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:650}summary::after{content:"▾";margin-left:auto}details[open] summary::after{content:"▴"}
 .rk{display:flex;gap:8px;margin:4px 0 8px}.rk input{flex:1;min-width:0;color-scheme:dark}#vejr p,#sam p{margin:6px 0}#vejr small{color:#b4c5d6}#vejr a{color:#ffd37d}details button{margin-bottom:8px}#knap{margin-top:8px}
+#solr,#hoj{width:100%;padding:0;accent-color:#f2b84b}#solv p{margin:6px 0}#solv i{display:inline-block;width:14px;height:14px;border:1px solid #b4c5d6;border-radius:3px;vertical-align:-2px;margin:0 4px 0 8px}
 </style></head><body>
 <div id="top"><select id="fra" aria-label="Fra"></select><button id="byt" aria-label="Byt retning">⇄</button><select id="til" aria-label="Til"></select></div>
 <div id="status" role="status"></div>
@@ -29,6 +30,9 @@ details{border-top:1px solid #3b566f;padding:4px 0;font-size:15px}summary{min-he
 <details id="vd"><summary>Vejr og flyvetid</summary>
 <label for="afg">Afgang</label><div class="rk"><input type="datetime-local" id="afg"><button id="hent">Hent vejr</button></div><div id="vejr"></div></details>
 <details id="sd"><summary>Dit spor og storcirklen</summary><div id="sam"></div><button id="gpx">Gem spor (GPX)</button></details>
+<details id="sold"><summary>Sol, dag og skumring</summary><label for="solt">Tidspunkt på kortet (telefonens tid)</label>
+<div class="rk"><input type="datetime-local" id="solt"><button id="solnu">Nu</button></div>
+<input type="range" id="solr" min="0" max="1439" step="5" aria-label="Klokkeslæt"><label for="hoj">Flyhøjde: <b id="hojt"></b></label><input type="range" id="hoj" min="0" max="13" step="0.5"><div id="solv"></div></details>
 <div id="knap"><button id="gps" class="p">Start GPS</button><button id="let">Vi letter nu</button><button id="demo">Prøvetur</button><button id="slet">Nulstil</button></div>
 <div id="off">Gør klar til offline brug …</div></div>
 <script>
@@ -105,10 +109,51 @@ function samVis(){const q=visTur();$('gpx').hidden=!q;if(!q){$('sam').innerHTML=
  const D=dist(s[0],s[s.length-1]);$('sam').innerHTML=`<p><b>${LH[q.fra][0]} → ${LH[q.til][0]}</b>${S.spor.length>1?'':' (sidste tur)'}</p><p>Målt spor: ${nf(l)} km. Storcirkel mellem sporets ender: ${nf(D)} km. Omvej: ${nf(Math.max(0,l-D))} km${D>50?' ('+(Math.max(0,l/D-1)*100).toLocaleString('da-DK',{maximumFractionDigits:1})+' %)':''}.</p><p>Største afvigelse fra ruten: ${nf(Math.abs(mx))} km til ${mx<0?'venstre':'højre'}.</p>`}
 $('gpx').onclick=()=>{const q=visTur();if(!q)return;const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Flyrute mhgfysik.dk" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+q.fra+'-'+q.til+'</name><trkseg>\n'+q.spor.map(p=>`<trkpt lat="${p[1]}" lon="${p[0]}">${p[3]!=null?`<ele>${p[3]}</ele>`:''}${p[2]?`<time>${new Date(p[2]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n')+'\n</trkseg></trk></gpx>',l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));l.download='flyrute-'+q.fra+'-'+q.til+'.gpx';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000)};
 // ---- solen og natten ----
-function sol(t){const d=t/864e5-10957.5,g=(357.529+.98560028*d)*R,q=280.459+.98564736*d,L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L))/R,de=Math.asin(Math.sin(e)*Math.sin(L)),gst=280.46062+360.98564737*d,l=(ra-gst)*R;return[Math.cos(de)*Math.cos(l),Math.cos(de)*Math.sin(l),Math.sin(de)]}
+// Solens subpunkt: skinbar ekliptisk længde -> deklination og rektascension (Meeus, ca. 0,01°)
+function solpkt(t){const d=t/864e5-10957.5,T=d/36525,M=(357.52911+35999.05029*T)*R,L0=280.46646+36000.76983*T,
+ C=(1.914602-.004817*T)*Math.sin(M)+(.019993-.000101*T)*Math.sin(2*M)+.000289*Math.sin(3*M),O=(125.04-1934.136*T)*R,
+ L=(L0+C-.00569-.00478*Math.sin(O))*R,e=(23.439291-.0130042*T+.00256*Math.cos(O))*R,de=Math.asin(Math.sin(e)*Math.sin(L))/R,
+ ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L))/R,gst=280.46062+360.98564737*d;return[((ra-gst)%360+540)%360-180,de]}
+const sol=t=>ev(...solpkt(t));
+let solT=null;const soltid=()=>solT??tid();
+// solhøjde (geometrisk, grader) og retning i punktet p
+function solst(p,t){const q=solpkt(t);return{h:90-dist(p,q)/RE/R,az:kurs(p,q)}}
+// Op/ned: solskivens overkant i horisonten med refraktion = -0,833°. Skumring: -6°, -12°, -18°
+const GR=[-.833,-6,-12,-18],FASE=['dag','borgerlig skumring','nautisk skumring','astronomisk skumring','nat'];
+const fase=h=>{let i=0;while(i<4&&h<GR[i])i++;return i};
+const MRK=[[-.833,.22],[-6,.45],[-12,.72],[-18,1]];
+function moerke(h){if(h>=-.833)return 0;for(let i=1;i<4;i++)if(h>MRK[i][0]){const[a,x]=MRK[i-1],[b,y]=MRK[i];return x+(y-x)*(a-h)/(a-b)}return 1}
+// tidspunkter i det danske/lokale døgn omkring t, hvor solen passerer højden g
+function passer(p,t,g){const d=new Date(t);d.setHours(0,0,0,0);const o=[],f=x=>solst(p,x).h-g;let a=+d,fa=f(a);const slut=+d+864e5;while(a<slut){const b=a+12e5,fb=f(b);if(fa*fb<0){let x=a,y=b;for(let k=0;k<12;k++){const m=(x+y)/2;(f(m)>0)==(fa>0)?x=m:y=m}o.push([(x+y)/2,fb>0])}a=b;fa=fb}return o}
 const nc=document.createElement('canvas');
-function nat(){const q=5,w=nc.width=Math.ceil(W/q),h=nc.height=Math.ceil(H/q),x=nc.getContext('2d'),im=x.createImageData(w,h),s=sol(tid());for(let j=0;j<h;j++)for(let i=0;i<w;i++){const v=enh((i+.5)*q,(j+.5)*q);if(!v)continue;const c=v[0]*s[0]+v[1]*s[1]+v[2]*s[2];im.data[(j*w+i)*4+2]=12;im.data[(j*w+i)*4+3]=(glob?120:85)*Math.max(0,Math.min(1,(.02-c)/.2))}
- x.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.drawImage(nc,0,0,w*q,h*q)}
+function nat(){const q=4,w=nc.width=Math.ceil(W/q),h=nc.height=Math.ceil(H/q),x=nc.getContext('2d'),im=x.createImageData(w,h),s=sol(soltid());for(let j=0;j<h;j++)for(let i=0;i<w;i++){const v=enh((i+.5)*q,(j+.5)*q);if(!v)continue;const c=v[0]*s[0]+v[1]*s[1]+v[2]*s[2];im.data[(j*w+i)*4+2]=12;im.data[(j*w+i)*4+3]=(glob?150:125)*moerke(Math.asin(Math.max(-1,Math.min(1,c)))/R)}
+ x.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.drawImage(nc,0,0,w*q,h*q);
+ // solopgangs-/solnedgangslinjen: lillecirkel 90,833° fra solens subpunkt
+ const S0=solpkt(soltid()),sd=Math.sin(S0[1]*R),cd=Math.cos(S0[1]*R),km=hojde(nu());for(const[z,far,st]of km>.2?[[90.833,'#ffcf70',[]],[90.833+saenk(km),'#ff9a5c',[3,5]]]:[[90.833,'#ffcf70',[]]]){const v=z*R;let ps=[],fl=null;g.strokeStyle=far;g.setLineDash(st);g.lineWidth=1.5;
+ for(let i=0;i<=360;i++){const k=i*R,la=Math.asin(sd*Math.cos(v)+cd*Math.sin(v)*Math.cos(k)),lo=((S0[0]+Math.atan2(Math.sin(k)*Math.sin(v)*cd,Math.cos(v)-sd*Math.sin(la))/R)%360+540)%360-180;if(fl!=null&&Math.abs(lo-fl)>90){linje(ps);ps=[]}ps.push([lo,la/R]);fl=lo}linje(ps)}g.setLineDash([]);
+ const q0=pr(...S0);if(q0){g.fillStyle='#ffd84d';g.beginPath();g.arc(q0[0],q0[1],7,0,7);g.fill()}}
+// horisontens sænkning (grader) i højden km over havet: cos(dip) = R/(R+h)
+const saenk=km=>Math.acos(RE/(RE+Math.max(0,km)))/R;
+const marsch=()=>S.hoj??11;
+const hojde=n=>n&&!n.sk&&!demo&&n.h!=null?Math.max(0,n.h/1000):marsch();
+// solopgang/-nedgang set fra flyet undervejs: position, tid og højde følger flyvningen
+let solC={};
+function undervejs(n){const start=n&&!demo?n.p:A(),t0=n&&!demo?Date.now():afgang(),ny=!(n&&!demo),key=[S.fra,S.til,marsch(),S.let,vx()?.hentet,ny?t0:Math.round(t0/6e4)].join();if(solC.key==key)return solC;
+ const F=frem(start,t0,n&&!demo?n.v:0),slut=F.u[F.N]+(ny?STIG:0)+LAND,o=[];let for_=null,foerst=null;
+ for(let m=0;m<=slut*60;m++){const h=m/60,q=ny?(h<2*STIG?h*h/(4*STIG):h-STIG):h,f=efter(F,Math.min(q,F.u[F.N])),p=gc(start,B(),f),km=Math.min(marsch(),ny?marsch()*h/.4:99,marsch()*Math.max(0,slut-h)/.4),t=t0+h*36e5,op=solst(p,t).h>-.833-saenk(km);if(for_!=null&&op!=for_)o.push({t,op,p});if(foerst==null)foerst=op;for_=op}
+ return solC={key,o,foerst}}
+$('hoj').value=marsch();$('hoj').oninput=()=>{S.hoj=+$('hoj').value;gem();opd()};
+const gr=x=>x.toLocaleString('da-DK',{minimumFractionDigits:1,maximumFractionDigits:1}).replace('-','−');
+function solVis(n){const t=soltid(),p0=solpkt(t),e=$('solt');if(document.activeElement!=e)e.value=lokal(t);const d=new Date(t);if(document.activeElement!=$('solr'))$('solr').value=d.getHours()*60+d.getMinutes();
+ const st=(navn,p)=>{const o=solst(p,t),u=passer(p,t,-.833),b=passer(p,t,-6),f=(l,op)=>{const z=l.find(y=>y[1]==op);return z?kl(z[0]):'–'};return`<p><b>${navn}</b>: ${FASE[fase(o.h)]}, solen ${gr(Math.abs(o.h))}° ${o.h<0?'under':'over'} horisonten mod ${HJ[Math.round(o.az/45)%8]}<br>Dagslys ${f(u,true)}–${f(u,false)}, med borgerlig skumring ${f(b,true)}–${f(b,false)}</p>`};
+ let x=`<p>Solens deklination: <b>${gr(p0[1])}°</b>. Solen står lodret over ${gr(Math.abs(p0[1]))}° ${p0[1]<0?'S':'N'}, ${gr(Math.abs(p0[0]))}° ${p0[0]<0?'V':'Ø'}.</p>`;
+ if(n){const o=solst(n.p,t),hh=hojde(n),dip=saenk(hh),ses=o.h>-.833-dip;x+=`<p><b>Under flyet</b>: ${FASE[fase(o.h)]}, solen ${gr(Math.abs(o.h))}° ${o.h<0?'under':'over'} horisonten mod ${HJ[Math.round(o.az/45)%8]}.${o.h<-.833&&ses?` Fra ${nf(hh)} km højde kan du stadig se solen, fordi horisonten ligger ${gr(dip)}° lavere.`:''}</p>`}
+{const km=hojde(n);$('hojt').textContent=km.toLocaleString('da-DK',{maximumFractionDigits:1})+' km'+(km!=marsch()?' (GPS)':'');const U=undervejs(n),naer=p=>{let b=null,d0=250;for(const q of BYER)if(q[3]>=80){const d=dist(p,[q[1],q[2]]);if(d<d0){d0=d;b=q[0]}}return b?' nær '+b:' over havet'};
+  x+='<p><b>Set fra flyet undervejs</b> ('+(S.let||n&&!demo?'fra nu af':'afgang '+kl(afgang()))+', '+gr(marsch())+' km): '+(U.o.length?U.o.map(e=>(e.op?'solen står op':'solen går ned')+' ca. kl. '+kl(e.t)+naer(e.p)).join(', '):U.foerst?'solen er oppe hele vejen':'solen er nede hele vejen')+'.</p>';
+  if(n){const f=(g0,op)=>{const z=passer(n.p,t,g0).find(y=>y[1]==op);return z?kl(z[0]):'–'},g1=-.833-saenk(km);x+=`<p><b>På flyets nuværende sted</b><br>Ved jorden: op ${f(-.833,true)}, ned ${f(-.833,false)}<br>I ${gr(km)} km højde: op ${f(g1,true)}, ned ${f(g1,false)}</p>`}}
+ x+=st(LH[S.fra][0],A())+st(LH[S.til][0],B())+`<p><small>Klokkeslæt i telefonens tid. Mørket på kortet øges fra solnedgang (gul linje, −0,8°) over borgerlig (−6°), nautisk (−12°) og astronomisk skumring (−18°) til nat og gælder ved jordoverfladen. Den stiplede orange linje er solopgang/solnedgang set fra flyhøjden.</small></p>`;if($('solv').innerHTML!=x)$('solv').innerHTML=x}
+$('solt').onchange=()=>{solT=new Date($('solt').value).getTime()||null;opd()};$('solnu').onclick=()=>{solT=null;$('solt').blur();opd()};
+$('solr').oninput=()=>{const d=new Date(soltid());d.setHours(0,+$('solr').value,0,0);solT=+d;opd()};
 // ---- globus ----
 let glob=false;const G={l:-2,b:42,z:1};
 const ev=(l,b)=>[Math.cos(b*R)*Math.cos(l*R),Math.cos(b*R)*Math.sin(l*R),Math.sin(b*R)];
@@ -167,8 +212,8 @@ function vis(){const n=nu(),b=B(),st=$('status');
  $('tal').innerHTML=[['Fart',v!=null&&n?nf(v)+' km/t':'–'],['Højde (GPS)',n&&n.h!=null?nf(n.h)+' m':'–'],['Kurs',n&&n.k!=null&&v>20?nf(n.k)+'° '+HK[Math.round(n.k/45)%8]:'–'],['Til '+LH[S.til][0],nf(rest)+' km'],['Fløjet',n?nf(dist(A(),n.p))+' km':'–'],['Lander (dansk tid)',ank?new Date(ank).toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Copenhagen'}):'–']].map(q=>`<div><span>${q[0]}</span>${q[1]}</div>`).join('');
  let t='';if(n){const c=[];for(const q of BYER)if(q[3]>=80||c.length<1){const d=dist(n.p,[q[1],q[2]]);if(d<220)c.push([d-Math.min(60,q[3]/20),d,q])}for(const q of NATUR){const d=dist(n.p,[q[1],q[2]]);if(d<220)c.push([d-60,d,q])}
   c.sort((x,y)=>x[0]-y[0]);t=c.slice(0,3).map(([,d,q])=>{let s='';if(d<8)s='lige under';else{const k=kurs(n.p,[q[1],q[2]]);if(v>100&&n.k!=null){const r=(k-n.k+540)%360-180;s=nf(d)+' km '+(Math.abs(r)<25?'forude':Math.abs(r)>155?'bagude':r<0?'til venstre':'til højre')}else s=nf(d)+' km mod '+HJ[Math.round(k/45)%8]}return`<b>${q[0]}</b> ${s}`}).join(' · ');t=t?'I nærheden: '+t:'Åbent hav – ingen større byer inden for 220 km'}
- $('naer').innerHTML=t;if($('vd').open)vejrVis(n);if($('sd').open)samVis();$('let').textContent=S.let?'Lettede '+kl(S.let):'Vi letter nu';$('gps').textContent=watch!=null?'GPS kører':'Start GPS'}
-for(const i of['vd','sd'])$(i).ontoggle=opd;
+ $('naer').innerHTML=t;if($('vd').open)vejrVis(n);if($('sd').open)samVis();if($('sold').open)solVis(n);$('let').textContent=S.let?'Lettede '+kl(S.let):'Vi letter nu';$('gps').textContent=watch!=null?'GPS kører':'Start GPS'}
+for(const i of['vd','sd','sold'])$(i).ontoggle=opd;
 function pos(q){const c=q.coords,p=[c.longitude,c.latitude];if(c.accuracy>5000)return;fejl='';let v=c.speed!=null&&!isNaN(c.speed)?c.speed*3.6:null,k=c.heading!=null&&!isNaN(c.heading)?c.heading:null;
  if(fix&&(v==null||k==null)){const d=dist(fix.p,p),h=(q.timestamp-fix.t)/36e5;if(h>0&&h<.2){if(v==null)v=d/h<1300?d/h:fix.v;if(k==null&&d>.05)k=kurs(fix.p,p)}}
  fix={p,v:v||0,k:k??(fix?fix.k:null),h:c.altitude,a:c.accuracy,t:Date.now()};S.sidst=fix;const l=S.spor[S.spor.length-1];if(!l||dist(l,p)>2)S.spor.push([+p[0].toFixed(4),+p[1].toFixed(4),Math.round(Date.now()/1000),c.altitude==null?null:Math.round(c.altitude)]);gem();opd()}
@@ -180,7 +225,7 @@ $('gps').onclick=start;
 $('let').onclick=()=>{if(S.let&&!confirm('Sæt starttidspunktet til nu?'))return;stopDemo();S.let=Date.now();gem();opd()};
 $('slet').onclick=()=>{if(!confirm(S.spor.length>5?'Start forfra? Sporet gemmes som sidste tur.':'Slet spor og starttidspunkt?'))return;stopDemo();if(S.spor.length>5)arkiver();else{S.spor=[];delete S.arkiv}S.let=0;delete S.sidst;fix=null;gem();hele();opd()};
 let dt;function stopDemo(){clearInterval(dt);demo=null;demoSpor=[];$('demo').textContent='Prøvetur'}
-$('demo').onclick=()=>{if(demo){stopDemo();hele();return opd()}const F=frem(A(),afgang(),0);let f=0;demoSpor=[];$('demo').textContent='Stop prøvetur';hele();const trin=()=>{f=Math.min(1,f+.0025);const p=gc(A(),B(),f),e=Math.min(1,f/.06,(1-f)/.06);demo={p,t:afgang()+(F.u[Math.floor(f*F.N)]+STIG*Math.min(1,f/.06))*36e5,v:250+(jord(f,f<1?kurs(p,B()):demo.k,demo?demo.t:afgang())-250)*e,h:11000*e,k:f<1?kurs(p,B()):demo.k};demoSpor.push(p);opd();if(f>=1)clearInterval(dt)};trin();dt=setInterval(trin,100)};
+$('demo').onclick=()=>{solT=null;if(demo){stopDemo();hele();return opd()}const F=frem(A(),afgang(),0);let f=0;demoSpor=[];$('demo').textContent='Stop prøvetur';hele();const trin=()=>{f=Math.min(1,f+.0025);const p=gc(A(),B(),f),e=Math.min(1,f/.06,(1-f)/.06);demo={p,t:afgang()+(F.u[Math.floor(f*F.N)]+STIG*Math.min(1,f/.06))*36e5,v:250+(jord(f,f<1?kurs(p,B()):demo.k,demo?demo.t:afgang())-250)*e,h:11000*e,k:f<1?kurs(p,B()):demo.k};demoSpor.push(p);opd();if(f>=1)clearInterval(dt)};trin();dt=setInterval(trin,100)};
 const zoom=(f,x=W/2,y=H/2)=>{if(glob){G.z=Math.max(.8,Math.min(12,G.z*f));return tegn()}const k=Math.max(250,Math.min(40000,V.k*f)),ex=V.x+(x-W/2)/V.k,ey=V.y+(y-H/2)/V.k;V.k=k;V.x=ex-(x-W/2)/k;V.y=ey-(y-H/2)/k;tegn()};
 $('ind').onclick=()=>zoom(1.6);$('ud').onclick=()=>zoom(1/1.6);$('hele').onclick=hele;$('mig').onclick=()=>{folg=true;if(glob&&G.z<2)G.z=2;if(V.k<2500)V.k=2500;tegn()};
 const P=new Map();cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.offsetX,e.offsetY])};cv.onpointerup=cv.onpointercancel=e=>P.delete(e.pointerId);
