@@ -18,17 +18,18 @@ button.p{background:#f2b84b;color:#1a1405;border-color:#f2b84b;font-weight:650}
 #tal div{font-size:19px;font-weight:650}#tal span{display:block;font-size:13px;font-weight:400;color:#b4c5d6}
 #naer{margin:10px 0;font-size:15px}#knap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #off{font-size:13px;color:#b4c5d6;margin-top:8px}
-#skift{position:absolute;left:10px;top:10px;display:flex}#skift button{background:#1d3247ee}#kort{border-radius:10px 0 0 10px}#glob{border-radius:0 10px 10px 0;margin-left:-1px}#skift [aria-pressed=true]{background:#f2b84b;color:#1a1405;font-weight:650}
+[hidden]{display:none!important}#skift{position:absolute;left:10px;top:10px;display:flex}#skift button{background:#1d3247ee}#kort{border-radius:10px 0 0 10px}#glob{border-radius:0 10px 10px 0;margin-left:-1px}#skift [aria-pressed=true]{background:#f2b84b;color:#1a1405;font-weight:650}
 details{border-top:1px solid #3b566f;padding:4px 0;font-size:15px}summary{min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:650}summary::after{content:"▾";margin-left:auto}details[open] summary::after{content:"▴"}
 .rk{display:flex;gap:8px;margin:4px 0 8px}.rk input{flex:1;min-width:0;color-scheme:dark}#vejr p,#sam p{margin:6px 0}#vejr small{color:#b4c5d6}#vejr a{color:#ffd37d}details button{margin-bottom:8px}#knap{margin:0 0 10px}
 #solr,#hoj{width:100%;padding:0;accent-color:#f2b84b}#solv p{margin:6px 0}#solv i{display:inline-block;width:14px;height:14px;border:1px solid #b4c5d6;border-radius:3px;vertical-align:-2px;margin:0 4px 0 8px}
 #reg{width:100%;margin:4px 0 8px}#byer{display:flex;flex-wrap:wrap;gap:6px}#byer button{margin:0;padding:4px 10px}#byer [aria-pressed=true]{background:#8fe0ff;color:#0d1b2a}#byinfo{margin:8px 0;min-height:1.4em}
 #vaelg{position:absolute;left:10px;bottom:10px;background:#1d3247ee}#vaelg[aria-pressed=true]{background:#8fe0ff;color:#0d1b2a;font-weight:650}
+#hentapp{width:100%;margin-bottom:8px;background:#8fe0ff;color:#0d1b2a;border-color:#8fe0ff;font-weight:650}#insthj{margin:0 0 12px;font-size:15px}#insthj ol{margin:6px 0;padding-left:22px}#insthj a{color:#ffd37d}
 </style></head><body>
 <div id="top"><select id="fra" aria-label="Fra"></select><button id="byt" aria-label="Byt retning">⇄</button><select id="til" aria-label="Til"></select></div>
 <div id="status" role="status"></div>
 <div id="m"><canvas id="c" aria-label="Kort over flyruten"></canvas><div id="skift" role="group" aria-label="Visning"><button id="kort" aria-pressed="true">Kort</button><button id="glob" aria-pressed="false">Globus</button></div><button id="vaelg" aria-pressed="false">📍 Vælg rute</button><div id="z"><button id="ind" aria-label="Zoom ind">+</button><button id="ud" aria-label="Zoom ud">−</button><button id="mig" aria-label="Følg flyet">✈</button><button id="hele" aria-label="Vis hele ruten">⤢</button></div></div>
-<div id="pan"><div id="knap"><button id="gps" class="p">Start GPS</button><button id="let">Vi letter nu</button><button id="demo">Prøvetur</button><button id="slet">Nulstil</button></div><div id="tal"></div><div id="naer"></div>
+<div id="pan"><div id="inst"><button id="hentapp">⬇ Installér app på telefonen</button><div id="insthj" role="status" hidden></div></div><div id="knap"><button id="gps" class="p">Start GPS</button><button id="let">Vi letter nu</button><button id="demo">Prøvetur</button><button id="slet">Nulstil</button></div><div id="tal"></div><div id="naer"></div>
 <details id="vd"><summary>Vejr og flyvetid</summary>
 <label for="afg">Afgang</label><div class="rk"><input type="datetime-local" id="afg"><button id="hent">Hent vejr</button></div><div id="vejr"></div></details>
 <details id="sd"><summary>Dit spor og storcirklen</summary><div id="sam"></div><button id="gpx">Gem spor (GPX)</button></details>
@@ -280,6 +281,14 @@ lister();
 let forst=true;new ResizeObserver(()=>{const r=$('m').getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;if(forst){forst=false;hele();if(S.glob)visning(true)}else tegn()}).observe($('m'));
 if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(q=>{if(q.state=='granted'&&watch==null&&!demo)start()}).catch(()=>{});
 vis();setInterval(()=>{if(!demo)opd()},5000);
+// ---- installation ----
+let tilbud=null;const somApp=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
+$('inst').hidden=somApp();
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();tilbud=e;$('insthj').hidden=true});
+addEventListener('appinstalled',()=>{tilbud=null;$('hentapp').hidden=true;$('insthj').hidden=false;$('insthj').innerHTML='<b>✓ Flyrute er installeret.</b> Åbn den fra startskærmen eller appskuffen.'});
+$('hentapp').onclick=async()=>{if(tilbud){const t=tilbud;tilbud=null;try{await t.prompt();const v=await t.userChoice;if(v.outcome=='accepted'){$('insthj').hidden=false;$('insthj').textContent='Installerer … Det kan tage et øjeblik, før ikonet dukker op.'}return}catch(e){}}
+ const u=navigator.userAgent,h=$('insthj');h.hidden=false;
+ h.innerHTML=/iPhone|iPad/.test(u)?'Tryk på Del i Safari, og vælg <b>Føj til hjemmeskærm</b>.':/Android/.test(u)?(/SamsungBrowser/.test(u)?'<ol><li>Tryk på menuen <b>☰</b> nederst.</li><li>Vælg <b>Føj side til</b> og derefter <b>Startskærm</b>.</li></ol>':'<ol><li>Tryk på <b>⋮</b> øverst til højre.</li><li>Vælg <b>Føj til startskærm</b> eller <b>Installer app</b>.</li><li>Tryk <b>Installer</b>.</li></ol>')+'Kan du ikke finde menuen, så <a href="intent://mhgfysik.dk/flyrute/#Intent;scheme=https;package=com.android.chrome;end">åbn siden i Chrome</a>, og tryk på knappen igen.':'Brug browserens menu, og vælg <b>Installer</b>.'};
 const off=t=>$('off').textContent=t;
 if('serviceWorker'in navigator&&isSecureContext){if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(watch==null&&!demo)location.reload()});navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{try{navigator.storage.persist()}catch(e){}off('✓ Klar til offline brug. Kortet ligger på telefonen.')}).catch(()=>off('Kunne ikke gemmes til offline brug. Åbn siden igen med internet.'))}else off('Skal åbnes fra en https-adresse for at virke offline.');
 </script></body></html>
