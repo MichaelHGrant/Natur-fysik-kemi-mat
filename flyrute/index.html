@@ -25,14 +25,16 @@ details{border-top:1px solid #3b566f;padding:4px 0;font-size:15px}summary{min-he
 #reg{width:100%;margin:4px 0 8px}#byer{display:flex;flex-wrap:wrap;gap:6px}#byer button{margin:0;padding:4px 10px}#byer [aria-pressed=true]{background:#8fe0ff;color:#0d1b2a}#byinfo{margin:8px 0;min-height:1.4em}
 #vaelg{position:absolute;left:10px;bottom:10px;background:#1d3247ee}#vaelg[aria-pressed=true]{background:#8fe0ff;color:#0d1b2a;font-weight:650}
 #hentapp{width:100%;margin-bottom:8px;background:#8fe0ff;color:#0d1b2a;border-color:#8fe0ff;font-weight:650}#insthj{margin:0 0 12px;font-size:15px}#insthj ol{margin:6px 0;padding-left:22px}#insthj a{color:#ffd37d}
+.fl{flex:1}#fpos{width:100%;padding:0;accent-color:#ff9ecb}#graf svg{display:block;width:100%;height:auto;margin:6px 0 10px}#graf text{fill:#b4c5d6;font-size:12px}#filfejl{color:#ffb4a8}#filfejl:empty{display:none}
+#foto{grid-column:1/-1}#fotob{font-size:15px;margin:0 0 10px}#fotob:empty{display:none}
 </style></head><body>
 <div id="top"><select id="fra" aria-label="Fra"></select><button id="byt" aria-label="Byt retning">⇄</button><select id="til" aria-label="Til"></select></div>
 <div id="status" role="status"></div>
 <div id="m"><canvas id="c" aria-label="Kort over flyruten"></canvas><div id="skift" role="group" aria-label="Visning"><button id="kort" aria-pressed="true">Kort</button><button id="glob" aria-pressed="false">Globus</button></div><button id="vaelg" aria-pressed="false">📍 Vælg rute</button><div id="z"><button id="ind" aria-label="Zoom ind">+</button><button id="ud" aria-label="Zoom ud">−</button><button id="mig" aria-label="Følg flyet">✈</button><button id="hele" aria-label="Vis hele ruten">⤢</button></div></div>
-<div id="pan"><div id="inst"><button id="hentapp">⬇ Installér app på telefonen</button><div id="insthj" role="status" hidden></div></div><div id="knap"><button id="gps" class="p">Start GPS</button><button id="let">Vi letter nu</button><button id="demo">Prøvetur</button><button id="slet">Nulstil</button></div><div id="tal"></div><div id="naer"></div>
+<div id="pan"><div id="inst"><button id="hentapp">⬇ Installér app på telefonen</button><div id="insthj" role="status" hidden></div></div><div id="knap"><button id="gps" class="p">Start GPS</button><button id="let">Vi letter nu</button><button id="demo">Prøvetur</button><button id="slet">Nulstil</button><button id="foto">📷 Gem billede (JPG)</button></div><div id="fotob" role="status"></div><div id="tal"></div><div id="naer"></div>
 <details id="vd"><summary>Vejr og flyvetid</summary>
 <label for="afg">Afgang</label><div class="rk"><input type="datetime-local" id="afg"><button id="hent">Hent vejr</button></div><div id="vejr"></div></details>
-<details id="sd"><summary>Dit spor og storcirklen</summary><div id="sam"></div><button id="gpx">Gem spor (GPX)</button></details>
+<details id="sd"><summary>Dit spor og storcirklen</summary><div class="rk"><button id="aabn" class="fl">📂 Åbn GPX-fil</button><button id="gpx" class="fl">Gem spor (GPX)</button></div><input type="file" id="fil" hidden aria-label="GPX-fil"><div id="filfejl" role="alert"></div><div id="sam"></div><div id="graf"></div><div id="foelg" hidden><label for="fpos">Træk for at følge turen: <b id="ftxt"></b></label><input type="range" id="fpos" min="0" value="0"></div><button id="luk" hidden>Luk filen</button></details>
 <details id="byd"><summary>Verdens største byer</summary><label for="reg">Region</label><select id="reg"></select><div id="byinfo" role="status"></div><div id="byer"></div></details>
 <details id="sold"><summary>Sol, dag og skumring</summary><label for="solt">Tidspunkt på kortet (telefonens tid)</label>
 <div class="rk"><input type="datetime-local" id="solt"><button id="solnu">Nu</button></div>
@@ -57,7 +59,8 @@ if(!S.egne)S.egne={};Object.assign(LH,S.egne);for(const[k,d]of[['fra','CPH'],['t
 const gem=()=>{try{localStorage.setItem('flyrute',JSON.stringify(S))}catch(e){}};
 for(const s of['fra','til']){for(const k in LH)$(s).add(new Option(LH[k][0],k));$(s).value=S[s];$(s).onchange=()=>{S[s]=$(s).value;gem();hele()}}
 $('byt').onclick=()=>{[S.fra,S.til]=[S.til,S.fra];$('fra').value=S.fra;$('til').value=S.til;gem();hele()};
-function arkiver(){if(S.spor.length>5)S.arkiv={fra:S.fra,til:S.til,spor:S.spor};S.spor=[];gem()}
+const fly=s=>s.some(p=>p[3]>3000);
+function arkiver(){if(S.spor.length>5&&(fly(S.spor)||!S.arkiv||!fly(S.arkiv.spor)))S.arkiv={fra:S.fra,til:S.til,spor:S.spor};S.spor=[];gem()}
 const A=()=>LH[S.fra].slice(1),B=()=>LH[S.til].slice(1);
 let fix=null,watch=null,fejl='',demo=null,demoSpor=[],folg=false;
 if(S.sidst&&Date.now()-S.sidst.t<288e5)fix=S.sidst;if(Date.now()-S.let>288e5)S.let=0;if(!fix&&!S.let)arkiver();
@@ -70,7 +73,7 @@ for(const p of VERDEN){let x=0,y=0,lo=1e9,hi=-1e9;const q=[];for(let i=0;i<p.len
  for(const s of[-360,0,360])if(hi+s>-180&&lo+s<180){q.forEach((k,i)=>verden[i?'lineTo':'moveTo'](mx(k[0]+s),my(k[1])));verden.closePath()}}
 const OMR=[-32,20,45,68],inde=(l,b)=>l>OMR[0]&&l<OMR[2]&&b>OMR[1]&&b<OMR[3];
 const udenfor=new Path2D();udenfor.rect(-Math.PI,-4,2*Math.PI,8);udenfor.rect(mx(OMR[0]),my(OMR[3]),mx(OMR[2])-mx(OMR[0]),my(OMR[1])-my(OMR[3]));
-const cv=$('c'),g=cv.getContext('2d');let W=1,H=1,V={x:0,y:0,k:900};
+const cv=$('c');let g=cv.getContext('2d'),skala=0,W=1,H=1,V={x:0,y:0,k:900};
 const MARCH=850;
 
 // ---- vejr (Open-Meteo, gemmes på telefonen) ----
@@ -115,11 +118,56 @@ function vejrVis(n){const w=vx(),a=afgang(),L=flyvetid(),kv=t=>new Date(t).toLoc
  if(vejrFejl)t+=`<p role="alert">${vejrFejl}</p>`;
  t+=`<small>${w?'Hentet '+kv(w.hentet)+'. ':''}Vejrdata: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0)</small>`;if($('vejr').innerHTML!=t)$('vejr').innerHTML=t}
 // ---- spor mod storcirkel ----
-const visTur=()=>S.spor.length>1?{fra:S.fra,til:S.til,spor:S.spor}:S.arkiv;
-function samVis(){const q=visTur();$('gpx').hidden=!q;if(!q){$('sam').innerHTML='<p>Når du har fløjet med GPS, kan du her se, hvor langt flyet afveg fra den korteste vej.</p>';return}
- const a=LH[q.fra].slice(1),b=LH[q.til].slice(1),s=q.spor;let l=0,mx=0,side=0;const k0=kurs(a,b);for(let i=0;i<s.length;i++){if(i)l+=dist(s[i-1],s[i]);const x=Math.asin(Math.sin(dist(a,s[i])/RE)*Math.sin((kurs(a,s[i])-k0)*R))*RE;if(Math.abs(x)>Math.abs(mx))mx=x}
- const D=dist(s[0],s[s.length-1]);$('sam').innerHTML=`<p><b>${LH[q.fra][0]} → ${LH[q.til][0]}</b>${S.spor.length>1?'':' (sidste tur)'}</p><p>Målt spor: ${nf(l)} km. Storcirkel mellem sporets ender: ${nf(D)} km. Omvej: ${nf(Math.max(0,l-D))} km${D>50?' ('+(Math.max(0,l/D-1)*100).toLocaleString('da-DK',{maximumFractionDigits:1})+' %)':''}.</p><p>Største afvigelse fra ruten: ${nf(Math.abs(mx))} km til ${mx<0?'venstre':'højre'}.</p>`}
-$('gpx').onclick=()=>{const q=visTur();if(!q)return;const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Flyrute mhgfysik.dk" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+q.fra+'-'+q.til+'</name><trkseg>\n'+q.spor.map(p=>`<trkpt lat="${p[1]}" lon="${p[0]}">${p[3]!=null?`<ele>${p[3]}</ele>`:''}${p[2]?`<time>${new Date(p[2]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n')+'\n</trkseg></trk></gpx>',l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));l.download='flyrute-'+q.fra+'-'+q.til+'.gpx';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000)};
+let fil=null,fi=0; // åbnet GPX-fil og valgt punkt
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+// kun selve flyvningen: fra første stykke over 200 km/t til sidste over 100 km/t
+function flyvedel(s){if(!fly(s))return s;const v=i=>s[i][2]&&s[i+1][2]>s[i][2]?dist(s[i],s[i+1])/(s[i+1][2]-s[i][2])*3600:0;let a=0,b=s.length-1;while(a<b&&v(a)<200)a++;while(b>a+1&&v(b-1)<100)b--;return b-a>5?s.slice(a,b+1):s}
+const visTur=()=>fil||(S.spor.length>1?{navn:LH[S.fra][0]+' → '+LH[S.til][0],kode:S.fra+'-'+S.til,spor:flyvedel(S.spor),nu:true}:S.arkiv?{navn:LH[S.arkiv.fra][0]+' → '+LH[S.arkiv.til][0]+' (sidste tur)',kode:S.arkiv.fra+'-'+S.arkiv.til,spor:flyvedel(S.arkiv.spor)}:null);
+// fart i km/t omkring punkt i; null hen over huller i sporet
+function fartVed(s,i){const a=Math.max(0,i-3),b=Math.min(s.length-1,i+3);let d=0,t=0;for(let k=a;k<b;k++){if(!s[k][2]||!s[k+1][2])continue;const u=s[k+1][2]-s[k][2];if(u<=0||u>90)continue;d+=dist(s[k],s[k+1]);t+=u}return t>0?d/t*3600:null}
+function graf(s,hent,navn,enh){const P=s.map((p,i)=>[p[2],hent(p,i)]).filter(p=>p[0]&&p[1]!=null);if(P.length<3)return'';const t0=P[0][0],t1=P[P.length-1][0],mx=Math.max(...P.map(p=>p[1]));if(!(t1>t0&&mx>0))return'';
+ const tr=[1,2,5].flatMap(k=>[1,10,100,1000].map(m=>k*m)).sort((a,b)=>a-b).find(k=>mx/k<=4)||5000,top=Math.ceil(mx/tr)*tr,X=t=>44+(t-t0)/(t1-t0)*300,Y=v=>112-v/top*92;let g='',d='';
+ for(let v=0;v<=top;v+=tr)g+=`<line x1="44" x2="344" y1="${Y(v)}" y2="${Y(v)}" stroke="#3b566f" stroke-width="1"/><text x="38" y="${Y(v)+4}" text-anchor="end">${v.toLocaleString('da-DK')}</text>`;
+ P.forEach((p,i)=>d+=(i&&p[0]-P[i-1][0]<=90?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1));
+ return`<svg viewBox="0 0 350 134" role="img" aria-label="${navn} som funktion af tiden"><text x="0" y="11">${navn} (${enh})</text>${g}<path d="${d}" fill="none" stroke="#ff9ecb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><text x="44" y="130">${kl(t0*1000)}</text><text x="344" y="130" text-anchor="end">${kl(t1*1000)}</text><line class="mk" x1="0" x2="0" y1="20" y2="112" stroke="#fff" stroke-width="1.5" visibility="hidden" data-a="${t0}" data-b="${t1}"/></svg>`}
+let samNr='';
+function samVis(){const q=visTur();$('gpx').hidden=!q||!!fil;$('luk').hidden=!fil;$('foelg').hidden=!fil;if(!q){$('sam').innerHTML='<p>Når du har fløjet med GPS, kan du her se, hvor langt flyet afveg fra den korteste vej. Du kan også åbne en gemt GPX-fil.</p>';$('graf').innerHTML='';samNr='';return}
+ const s=q.spor,nr=q.navn+s.length+s[s.length-1][2];if(nr==samNr)return;samNr=nr;
+ const a=s[0],b=s[s.length-1];let l=0,hul=0,mx=0;const k0=kurs(a,b);for(let i=0;i<s.length;i++){if(i){l+=dist(s[i-1],s[i]);const u=s[i][2]-s[i-1][2];if(u>90)hul+=u}const x=Math.asin(Math.max(-1,Math.min(1,Math.sin(dist(a,s[i])/RE)*Math.sin((kurs(a,s[i])-k0)*R))))*RE;if(Math.abs(x)>Math.abs(mx))mx=x}
+ const D=dist(a,b),T=a[2]&&b[2]?b[2]-a[2]:0,h=s.reduce((m,p)=>p[3]>m?p[3]:m,0),om=Math.max(0,l-D);
+ $('sam').innerHTML=`<p><b>${esc(q.navn)}</b></p>`+(T?`<p>${new Date(a[2]*1000).toLocaleDateString('da-DK',{day:'numeric',month:'long',year:'numeric'})}, kl. ${kl(a[2]*1000)}–${kl(b[2]*1000)} (telefonens tid), ${tm(T/3600)}.</p>`:'')
+ +`<p>Målt spor: ${nf(l)} km. Storcirkel mellem enderne: ${nf(D)} km. Omvej: ${nf(om)} km${D>50?' ('+(om/D*100).toLocaleString('da-DK',{maximumFractionDigits:1})+' %)':''}.</p>`+(D>50?`<p>Største målte afvigelse fra storcirklen: ${nf(Math.abs(mx))} km til ${mx<0?'venstre':'højre'}.</p>`:'')
+ +(h?`<p>Største højde (GPS): ${nf(h)} m.</p>`:'')+(T&&hul>60?`<p>GPS'en manglede i ${nf(hul/60)} minutter. Hullerne regnes som lige stykker.</p>`:'');
+ $('graf').innerHTML=graf(s,p=>p[3],'Højde','m')+graf(s,(p,i)=>fartVed(s,i),'Fart','km/t');if(fil)foelg()}
+function foelg(){const s=fil.spor,p=s[fi=Math.min(fi,s.length-1)],v=fartVed(s,fi);$('ftxt').textContent=[p[2]?'kl. '+kl(p[2]*1000):'punkt '+(fi+1),p[3]!=null?nf(p[3])+' m':'',v!=null?nf(v)+' km/t':''].filter(Boolean).join(', ');
+ for(const m of document.querySelectorAll('#graf .mk')){const a=+m.dataset.a,b=+m.dataset.b,x=44+(p[2]-a)/(b-a)*300;if(p[2]>=a&&p[2]<=b){m.setAttribute('x1',x);m.setAttribute('x2',x);m.setAttribute('visibility','visible')}else m.setAttribute('visibility','hidden')}}
+$('fpos').oninput=()=>{fi=+$('fpos').value;foelg();tegn()};
+$('aabn').onclick=()=>{$('filfejl').textContent='';$('fil').value='';$('fil').click()};
+$('fil').onchange=async()=>{const f=$('fil').files[0];if(!f)return;try{if(f.size>3e7)throw Error('Filen er for stor.');
+  const x=new DOMParser().parseFromString(await f.text(),'text/xml');if(x.getElementsByTagName('parsererror').length)throw Error('Det er ikke en gyldig GPX-fil.');
+  let e=[];for(const n of['trkpt','rtept','wpt']){e=[...x.getElementsByTagNameNS('*',n)];if(e.length>1)break}
+  const v=(k,n)=>k.getElementsByTagNameNS('*',n)[0]?.textContent.trim();
+  let s=e.map(k=>{const h=v(k,'ele'),t=Date.parse(v(k,'time')||'');return[parseFloat(k.getAttribute('lon')),parseFloat(k.getAttribute('lat')),t?t/1000:0,h&&isFinite(h)?+h:null]}).filter(p=>Math.abs(p[0])<=180&&Math.abs(p[1])<=90);
+  if(s.length<2)throw Error('Der er intet spor i filen.');s=flyvedel(s);if(s.length>6000){const n=Math.ceil(s.length/6000);s=s.filter((p,i)=>i%n==0||i==s.length-1)}
+  stopDemo();const nv=p=>{for(const k in LH)if(k[0]!='P'&&dist(LH[k].slice(1),p)<40)return[LH[k][0],k]},n0=nv(s[0]),n1=nv(s[s.length-1]),fn=f.name.replace(/\.gpx$/i,''),rt=n0&&n1&&n0[1]!=n1[1];fil={navn:rt?n0[0]+' → '+n1[0]:fn,kode:rt?n0[1]+'-'+n1[1]:fn,spor:s};fi=0;samNr='';$('fpos').max=s.length-1;$('fpos').value=0;samVis();hele();opd()
+ }catch(q){$('filfejl').textContent=q.message||'Filen kunne ikke læses.'}};
+// ---- billede af det hele: kort, tal og grafer i én JPG ----
+async function billede(){const q=visTur(),B0=800,KH=620,M=28,F='system-ui,sans-serif';samNr='';samVis();
+ const linjer=q?[...$('sam').querySelectorAll('p')].slice(1).map(p=>p.textContent):[...$('tal').children].map(d=>d.firstChild.textContent+': '+d.lastChild.textContent).filter(t=>!t.endsWith('–'));
+ const titel=q?q.navn:LH[S.fra][0]+' → '+LH[S.til][0];
+ // kortet tegnes igen i billedets egen størrelse med hele ruten synlig
+ const k=document.createElement('canvas');k.width=B0*2;k.height=KH*2;const gemt=[g,W,H,{...V},{...G},folg,tegnet];
+ try{g=k.getContext('2d');W=B0;H=KH;skala=2;hele()}finally{[g,W,H]=gemt;Object.assign(V,gemt[3]);Object.assign(G,gemt[4]);folg=gemt[5];tegnet=gemt[6];skala=0;akser();tegn()}
+ const svg=await Promise.all([...document.querySelectorAll('#graf svg')].map(async e=>{const c=e.cloneNode(true);c.setAttribute('xmlns','http://www.w3.org/2000/svg');c.setAttribute('width',1400);c.setAttribute('height',536);c.querySelectorAll('.mk').forEach(m=>m.remove());c.querySelectorAll('text').forEach(t=>{t.setAttribute('fill','#b4c5d6');t.setAttribute('font-size','11');t.setAttribute('font-family',F)});const i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(c));await i.decode();return i}));
+ const o=document.createElement('canvas'),x=o.getContext('2d');x.font='17px '+F;const ud=[];for(const l of linjer){let a='';for(const w of l.split(' ')){if(a&&x.measureText(a+' '+w).width>B0-2*M){ud.push(a);a=w}else a=a?a+' '+w:w}ud.push(a)}
+ const GB=B0-2*M,GH=GB*134/350,HH=78+KH+22+ud.length*26+14+svg.length*(GH+14)+44;o.width=B0*2;o.height=Math.ceil(HH)*2;x.scale(2,2);x.fillStyle='#0d1b2a';x.fillRect(0,0,B0,HH);
+ x.fillStyle='#eef3f8';x.textBaseline='middle';let fs=30;do x.font='650 '+fs+'px '+F;while(x.measureText(titel).width>GB&&--fs>14);x.fillText(titel,M,40);x.drawImage(k,0,78,B0,KH);let y=78+KH+22;
+ x.font='17px '+F;x.fillStyle='#eef3f8';for(const l of ud){x.fillText(l,M,y+10);y+=26}y+=14;for(const i of svg){x.drawImage(i,M,y,GB,GH);y+=GH+14}
+ x.fillStyle='#b4c5d6';x.font='14px '+F;x.fillText('Flyrute · mhgfysik.dk/flyrute',M,HH-24);
+ return[await new Promise((ok,nej)=>o.toBlob(b=>b?ok(b):nej(Error('tom')),'image/jpeg',.92)),'flyrute-'+(q?q.kode:S.fra+'-'+S.til).replace(/[^\w.-]+/g,'_')+'.jpg']}
+$('foto').onclick=async()=>{const k=$('foto');k.disabled=true;$('fotob').textContent='Laver billedet …';try{const[b,n]=await billede(),l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=n;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),2e4);$('fotob').textContent='✓ '+n+' er gemt under Overførsler.'}catch(e){$('fotob').textContent='Billedet kunne ikke laves. Prøv igen.'}k.disabled=false};
+$('luk').onclick=()=>{fil=null;samNr='';samVis();hele();opd()};
+$('gpx').onclick=()=>{const q=visTur();if(!q)return;const x='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Flyrute mhgfysik.dk" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+esc(q.kode)+'</name><trkseg>\n'+q.spor.map(p=>`<trkpt lat="${p[1]}" lon="${p[0]}">${p[3]!=null?`<ele>${p[3]}</ele>`:''}${p[2]?`<time>${new Date(p[2]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n')+'\n</trkseg></trk></gpx>',l=document.createElement('a');l.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));l.download='flyrute-'+q.kode+'.gpx';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5000)};
 // ---- solen og natten ----
 // Solens subpunkt: skinbar ekliptisk længde -> deklination og rektascension (Meeus, ca. 0,01°)
 function solpkt(t){const d=t/864e5-10957.5,T=d/36525,M=(357.52911+35999.05029*T)*R,L0=280.46646+36000.76983*T,
@@ -209,18 +257,18 @@ function skoen(){ // position ud fra seneste fix eller starttidspunkt
   return null}
 function nu(){if(demo)return demo;if(fix&&Date.now()-fix.t<45e3)return fix;return skoen()}
 const ruteZ=()=>Math.max(.85,Math.min(1.6,.8/Math.sin(Math.max(.05,Math.min(Math.PI/2,dist(A(),B())/RE/2)))));
-function hele(){folg=false;{const m=gc(A(),B(),.5);G.l=m[0];G.b=m[1];G.z=ruteZ();akser()}const a=A(),b=B();let x0=9,x1=-9,y0=9,y1=-9;for(let i=0;i<=20;i++){const p=gc(a,b,i/20),x=mx(p[0]),y=my(p[1]);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
- V.k=Math.min(W*.72/Math.max(.02,x1-x0),H*.82/Math.max(.02,y1-y0),9000);V.x=(x0+x1)/2;V.y=(y0+y1)/2;tegn()}
+function hele(){folg=false;const f=fil&&fil.spor,a=f?f[0]:A(),b=f?f[f.length-1]:B(),m=gc(a,b,.5);G.l=m[0];G.b=m[1];G.z=Math.max(.85,Math.min(f?5:1.6,.8/Math.sin(Math.max(.05,Math.min(Math.PI/2,dist(a,b)/RE/2)))));akser();let x0=9,x1=-9,y0=9,y1=-9;const q=f||Array.from({length:21},(_,i)=>gc(a,b,i/20));for(const p of q){const x=mx(p[0]),y=my(p[1]);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+ V.k=Math.min(W*.72/Math.max(.0005,x1-x0),H*.82/Math.max(.0005,y1-y0),f?40000:9000);V.x=(x0+x1)/2;V.y=(y0+y1)/2;tegn()}
 const sx=l=>(mx(l)-V.x)*V.k+W/2,sy=b=>(my(b)-V.y)*V.k+H/2;
 function linje(ps){g.beginPath();let op=true,fl=null;for(const p of ps){const q=pr(p[0],p[1]);if(!q){op=true;continue}if(!glob&&fl!=null&&Math.abs(p[0]-fl)>180)op=true;fl=p[0];op?g.moveTo(...q):g.lineTo(...q);op=false}g.stroke()}
 let tegnet=[];
-function tegn(){const d=devicePixelRatio||1,n=nu();if(folg&&n){V.x=mx(n.p[0]);V.y=my(n.p[1]);G.l=n.p[0];G.b=n.p[1];akser()}
+function tegn(){const d=skala||devicePixelRatio||1,n=skala&&fil?null:nu();if(folg&&n){V.x=mx(n.p[0]);V.y=my(n.p[1]);G.l=n.p[0];G.b=n.p[1];akser()}
  if(glob){g.setTransform(d,0,0,d,0,0);g.lineJoin='round';globTegn()}else{
  g.setTransform(d,0,0,d,0,0);g.fillStyle='#16405f';g.fillRect(0,0,W,H);
  g.setTransform(d*V.k,0,0,d*V.k,d*(W/2-V.x*V.k),d*(H/2-V.y*V.k));g.fillStyle='#4d6b50';g.lineWidth=1/V.k;g.strokeStyle='#a9c0a4';g.save();g.clip(udenfor,'evenodd');g.fill(verden,'evenodd');g.stroke(verden);g.restore();g.fill(land,'evenodd');g.stroke(land)}
  g.setTransform(d,0,0,d,0,0);
  nat();vejrTegn();const a=A(),b=B(),r=[];for(let i=0;i<=60;i++)r.push(gc(a,b,i/60));g.setLineDash([7,6]);g.lineWidth=2;g.strokeStyle='#ffffffb0';linje(r);g.setLineDash([]);
- g.lineWidth=4;g.strokeStyle='#f2b84b';const sp=demo?demoSpor:S.spor;if(sp.length>1)linje(sp);else if(!demo&&S.arkiv){g.lineWidth=2;g.strokeStyle='#f2b84b99';linje(S.arkiv.spor)}
+ g.lineWidth=4;g.strokeStyle='#f2b84b';const sp=demo?demoSpor:S.spor;if(fil&&!demo){const f=fil.spor,m=f.length-1,q=[];for(let i=0;i<=60;i++)q.push(gc(f[0],f[m],i/60));g.lineWidth=2;g.strokeStyle='#ffffffb0';g.setLineDash([2,6]);linje(q);g.setLineDash([]);g.lineWidth=4;g.strokeStyle='#ff9ecb';linje(f)}else if(sp.length>1)linje(sp);else if(!demo&&S.arkiv){g.lineWidth=2;g.strokeStyle='#f2b84b99';linje(S.arkiv.spor)}
  const boks=[];tegnet=[];g.lineJoin='round';g.font='13px system-ui,sans-serif';g.textBaseline='middle';
  const navn=(t,l,br,far,fed)=>{const o=pr(l,br);if(!o)return;const[x,y]=o;if(x<-5||y<0||x>W+5||y>H)return;g.font=(fed?'650 15px':'13px')+' system-ui,sans-serif';const w=g.measureText(t).width;let X=x+8;if(X+w>W-4)X=x-8-w;const q=[X-3,y-10,X+w+3,y+10];if(boks.some(o=>q[0]<o[2]&&q[2]>o[0]&&q[1]<o[3]&&q[3]>o[1]))return;boks.push(q);if(t[0]!='▲')tegnet.push([t,l,br,x,y]);
   g.fillStyle=far;g.beginPath();g.arc(x,y,fed?5:3,0,7);g.fill();g.lineWidth=3;g.strokeStyle='#0d1b2acc';g.strokeText(t,X,y);g.fillText(t,X,y)};
@@ -231,6 +279,7 @@ function tegn(){const d=devicePixelRatio||1,n=nu();if(folg&&n){V.x=mx(n.p[0]);V.
  const kk=glob?rad():V.k;if(kk>1500)for(const q of NATUR)navn('▲ '+q[0],q[1],q[2],'#d9e8ff');
  {const mr=glob?(G.z<1.3?2:G.z<2?4:G.z<3.5?8:99):V.k<150?2:V.k<400?4:V.k<900?8:99;for(const q of VLAB){if(q[0]>=mr)break;if((glob||!inde(q[2],q[3]))&&dist(a,[q[2],q[3]])>25&&dist(b,[q[2],q[3]])>25)navn(q[1],q[2],q[3],'#fff')}}
  const min=kk<450?2500:kk<1000?900:kk<2000?350:kk<4500?120:kk<9000?50:0;for(const q of BYER){if(q[3]<min)break;if(dist(a,[q[1],q[2]])<25||dist(b,[q[1],q[2]])<25&&V.k<4500)continue;navn(q[0],q[1],q[2],'#fff')}
+ if(fil&&!demo&&!skala){const q=pr(fil.spor[fi][0],fil.spor[fi][1]);if(q){g.fillStyle='#fff';g.strokeStyle='#0d1b2a';g.lineWidth=3;g.beginPath();g.arc(q[0],q[1],8,0,7);g.fill();g.stroke()}}
  if(np){g.save();g.translate(...np);g.rotate(retn(n.p,n.k||0)||0);g.fillStyle=n.sk?'#ffffffcc':'#f2b84b';g.strokeStyle='#0d1b2a';g.lineWidth=2;g.beginPath();[[0,-17],[3,-6],[16,4],[16,8],[3,4],[2,12],[7,16],[7,18],[0,16],[-7,18],[-7,16],[-2,12],[-3,4],[-16,8],[-16,4],[-3,-6]].forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill();g.stroke();g.restore()}}
 const nf=x=>Math.round(x).toLocaleString('da-DK'),kl=t=>new Date(t).toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'});
 const HJ=['nord','nordøst','øst','sydøst','syd','sydvest','vest','nordvest'],HK=['N','NØ','Ø','SØ','S','SV','V','NV'];
